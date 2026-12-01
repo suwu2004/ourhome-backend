@@ -112,3 +112,17 @@ test('a backfill cycle is capped at 24 rows', async () => {
   assert.equal(result.selected, 24);
   assert.equal(result.embedded, 24);
 });
+
+test('scheduler explicitly reports a missing Jina key without starting timers or provider calls', () => {
+  const messages = [];
+  let providerCalls = 0;
+  const stop = require('../memoryEmbeddingMaintenance').scheduleMemoryEmbeddingBackfill({
+    apiKey: '',
+    logger: { warn: message => messages.push(message) },
+    supabase: null,
+    getEmbeddings: async () => { providerCalls += 1; return []; },
+  });
+  assert.equal(typeof stop, 'function');
+  assert.deepEqual(messages, ['[memory:embedding-backfill] skipped reason=missing_jina_api_key']);
+  assert.equal(providerCalls, 0);
+});
