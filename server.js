@@ -73,6 +73,7 @@ const {
 const { fallbackDiarySummary, parseScheduledDiaryResponse, shouldReplaceDailySummary } = require('./dailyJournalSummary');
 const { buildDailyTaskStatusBlock } = require('./dailyTaskStatus');
 const { buildTodayMemoryPromptBlock } = require('./memoryContextPresentation');
+const { hasSourceMessageId, withSourceMessageId } = require('./memoryProvenance');
 const { scheduleMemoryEmbeddingBackfill } = require('./memoryEmbeddingMaintenance');
 const { normalizeJournalMark, workingMemoryCutoff } = require('./memoryJournalPolicy');
 const { buildSessionSummaryPrompt, normalizeSessionSummaryResult } = require('./sessionSummarySinglePass');
@@ -2769,11 +2770,12 @@ async function saveMemoryWithEmbedding(summary, extra = {}, options = {}) {
     if (lookupError) return { data: null, error: lookupError };
 
     if (existing?.id) {
-      const sameSource = extra.source_id
-        && String(existing.source_id || '') === String(extra.source_id);
-      if (options.markConfirmed && !sameSource) {
+      const sourceId = String(extra.source_id || '').trim();
+      const sameSource = sourceId
+        && hasSourceMessageId(existing.metadata, sourceId, existing.source_id);
+      if (options.markConfirmed && sourceId && !sameSource) {
         const metadata = {
-          ...(existing.metadata && typeof existing.metadata === 'object' ? existing.metadata : {}),
+          ...withSourceMessageId(existing.metadata, sourceId),
           _ourhome_confirmation_event: true,
         };
         const { data: refreshed, error: confirmError } = await supabase.from('memories')
@@ -2794,8 +2796,18 @@ async function saveMemoryWithEmbedding(summary, extra = {}, options = {}) {
     }
   }
 
+  const insertMetadata = extra.source_id
+    ? withSourceMessageId(extra.metadata, extra.source_id)
+    : extra.metadata;
   const { data, error } = await supabase.from('memories')
-    .insert({ summary, session_id: 'global', weight: 1, is_protected: false, ...extra })
+    .insert({
+      summary,
+      session_id: 'global',
+      weight: 1,
+      is_protected: false,
+      ...extra,
+      ...(insertMetadata ? { metadata: insertMetadata } : {}),
+    })
     .select().single();
   if (error) return { data: null, error };
 
