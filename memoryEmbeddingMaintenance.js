@@ -74,7 +74,10 @@ function scheduleMemoryEmbeddingBackfill({
   initialDelayMs = DEFAULT_INITIAL_DELAY_MS,
   logger = console,
 } = {}) {
-  if (!apiKey) return () => {};
+  if (!apiKey) {
+    logger.warn?.('[memory:embedding-backfill] skipped reason=missing_jina_api_key');
+    return () => {};
+  }
   let running = false;
   let stopped = false;
 
