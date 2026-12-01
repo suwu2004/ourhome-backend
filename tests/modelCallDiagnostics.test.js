@@ -38,7 +38,7 @@ test('tool execution log identifies tool, round, transport, outcome and duration
     result: { error: 'private provider response' },
   });
   assert.match(line, /name=write_whisper/);
-  assert.match(line, /round=2 index=1 transport=native outcome=failure duration_ms=37/);
+  assert.match(line, /round=2 index=1 name=write_whisper transport=native outcome=failure duration_ms=37/);
   assert.doesNotMatch(line, /private letter text|private provider response|content=|result=/);
 });
 
