@@ -18,8 +18,8 @@ test('短期生活事实与真正待续事项分开展示', () => {
   assert.match(block, /仍需接续的事项/);
   assert.match(block, /完成记忆回归测试/);
   assert.match(block, /OurHome 记忆检索优化/);
-  assert.doesNotMatch(block, /早餐吃了鸡蛋和面包[^
-]*仍需接续/);
+  const threadSection = block.split('【仍需接续的事项】')[1] || '';
+  assert.doesNotMatch(threadSection, /早餐吃了鸡蛋和面包/);
 });
 
 test('没有未完事项时，不会把短期事实伪装成待办', () => {
