@@ -135,6 +135,19 @@ async function persistLog(row) {
   }
 }
 
+function getApiAuditTrace() {
+  const context = requestContext.getStore();
+  if (!context) return null;
+  return {
+    requestId: String(context.requestId || ''),
+    source: String(context.req?.path || context.req?.originalUrl || 'request'),
+  };
+}
+
+// The model tool loop reads only this non-sensitive correlation metadata. It does
+// not expose request bodies, headers, user text, or any other request data.
+globalThis.__ourhomeGetApiAuditTrace = getApiAuditTrace;
+
 function auditContext() {
   const context = requestContext.getStore();
   if (context) {
