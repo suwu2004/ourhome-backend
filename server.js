@@ -28,6 +28,11 @@ const {
   failoverObjectSignature,
 } = require('./neonFailoverFetchPatch');
 const { AgentMailError } = require('./agentMail');
+const {
+  formatModelRoundEvent,
+  formatToolExecutionEvent,
+  formatToolTransportFallbackEvent,
+} = require('./modelCallDiagnostics');
 const { createAgentMailAuditStore, createAgentMailService } = require('./agentMailService');
 const { detectHardPrivacyRisks, parsePrivacyReview } = require('./emailPrivacy');
 const { buildAgentMailReference } = require('./agentMailContext');
@@ -3514,6 +3519,26 @@ async function buildFullSystemPrompt(basePrompt, userMessage, extraNote, session
 // 关键点：每一轮都要重新把工具列表带上，不然他读完东西之后想接着写，会发现手里没工具了
 async function runToolLoop({ settings, modelName, maxTokens, systemPrompt, messages, thinkingParam, toolsParam, toolHandlers, gemini, purpose }) {
   const MAX_TOOL_ROUNDS = 5;
+  const diagnosticPurpose = purpose || 'unspecified';
+  const getTraceRequestId = () => {
+    try {
+      return globalThis.__ourhomeGetApiAuditTrace?.()?.requestId || 'background';
+    } catch {
+      return 'background';
+    }
+  };
+  const logModelRound = (phase, round, response) => {
+    const nativeCount = (response?.content || []).filter(block => block?.type === 'tool_use').length;
+    const textCount = nativeCount ? 0 : parseTextToolCalls(response).length;
+    console.info(formatModelRoundEvent({
+      requestId: getTraceRequestId(),
+      purpose: diagnosticPurpose,
+      phase,
+      round,
+      stopReason: response?.stop_reason,
+      toolCount: nativeCount || textCount,
+    }));
+  };
   let currentMessages = messages;
   const textToolBridge = buildTextToolBridge(toolsParam);
   // Non-Claude relays do not consistently implement Anthropic's native tool
@@ -3541,6 +3566,11 @@ async function runToolLoop({ settings, modelName, maxTokens, systemPrompt, messa
       // 有些中转站能正常聊天，却拒绝 Claude 格式的 tools 字段。
       // 只在明确的格式不兼容错误下关闭原生工具，并改用受控文字协议重试。
       console.warn(`[chat:tool-compat] model=${String(modelName || '').slice(0, 100)} rejected native tools; retrying once with the text protocol`);
+      console.warn(formatToolTransportFallbackEvent({
+        requestId: getTraceRequestId(),
+        purpose: diagnosticPurpose,
+        model: modelName,
+      }));
       nativeToolsEnabled = false;
       textBridgeEnabled = true;
       return callClaude({
@@ -3554,6 +3584,7 @@ async function runToolLoop({ settings, modelName, maxTokens, systemPrompt, messa
   };
 
   let result = await callRound();
+  logModelRound('initial', 0, result);
 
   let totalInputTokens = result.usage?.input_tokens || 0;
   let totalOutputTokens = result.usage?.output_tokens || 0;
@@ -3625,8 +3656,10 @@ async function runToolLoop({ settings, modelName, maxTokens, systemPrompt, messa
       ? nativeToolBlocks.map(block => ({ name: block.name, input: block.input || {}, id: block.id }))
       : textToolCalls;
     const executed = [];
-    for (const request of requestedTools) {
+    for (let toolIndex = 0; toolIndex < requestedTools.length; toolIndex += 1) {
+      const request = requestedTools[toolIndex];
       let actionResult;
+      const toolStartedAt = Date.now();
       try {
         if (toolHandlers?.has(request.name)) {
           const externalResult = await toolHandlers.get(request.name)(request.input || {});
@@ -3639,6 +3672,16 @@ async function runToolLoop({ settings, modelName, maxTokens, systemPrompt, messa
       } catch (toolError) {
         actionResult = { ok: false, error: toolError.message };
       }
+      console.info(formatToolExecutionEvent({
+        requestId: getTraceRequestId(),
+        purpose: diagnosticPurpose,
+        round: rounds,
+        index: toolIndex + 1,
+        toolName: request.name,
+        transport: nativeToolBlocks.length ? 'native' : 'text',
+        outcome: actionResult?.ok === false ? 'failure' : 'success',
+        durationMs: Date.now() - toolStartedAt,
+      }));
       actionsPerformed.push({ name: request.name, input: request.input, result: actionResult });
       executed.push({ ...request, result: actionResult });
     }
@@ -3669,6 +3712,7 @@ async function runToolLoop({ settings, modelName, maxTokens, systemPrompt, messa
     }
 
     result = await callRound();
+    logModelRound('continuation', rounds, result);
     totalInputTokens += result.usage?.input_tokens || 0;
     totalOutputTokens += result.usage?.output_tokens || 0;
     // 工具调用可能经历多个模型回合，最终回合有时只有答案块；
