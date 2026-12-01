@@ -72,6 +72,8 @@ const {
 } = require('./attachmentContext');
 const { fallbackDiarySummary, parseScheduledDiaryResponse, shouldReplaceDailySummary } = require('./dailyJournalSummary');
 const { buildDailyTaskStatusBlock } = require('./dailyTaskStatus');
+const { buildTodayMemoryPromptBlock } = require('./memoryContextPresentation');
+const { scheduleMemoryEmbeddingBackfill } = require('./memoryEmbeddingMaintenance');
 const { normalizeJournalMark, workingMemoryCutoff } = require('./memoryJournalPolicy');
 const { buildSessionSummaryPrompt, normalizeSessionSummaryResult } = require('./sessionSummarySinglePass');
 const { createKeyedSerialQueue } = require('./sessionSummaryQueue');
@@ -1118,7 +1120,7 @@ async function executeActionTool(name, input) {
     // Repeated tool calls can happen when the model retries after an ambiguous turn.
     // Reuse an already-active exact fact instead of creating another row in long memory.
     const { data: existingMemory, error: duplicateLookupError } = await supabase.from('memories')
-      .select('id, summary, timestamp, memory_tier')
+      .select('id, summary, timestamp, memory_tier, metadata, source_id, last_confirmed_at')
       .eq('summary', normalized.summary)
       .neq('memory_tier', 'archived')
       .order('timestamp', { ascending: false })
@@ -1133,6 +1135,27 @@ async function executeActionTool(name, input) {
       };
     }
     if (existingMemory?.id && isExactMemoryDuplicate(existingMemory.summary, normalized.summary)) {
+      const lastConfirmedAt = existingMemory.last_confirmed_at
+        ? new Date(existingMemory.last_confirmed_at).getTime()
+        : 0;
+      // Avoid counting a provider retry within two minutes as another confirmation.
+      if (!lastConfirmedAt || Date.now() - lastConfirmedAt > 2 * 60 * 1000) {
+        const metadata = {
+          ...(existingMemory.metadata && typeof existingMemory.metadata === 'object' ? existingMemory.metadata : {}),
+          _ourhome_confirmation_event: true,
+        };
+        const { error: confirmationError } = await supabase.from('memories')
+          .update({
+            last_confirmed_at: new Date().toISOString(),
+            last_referenced_at: new Date().toISOString(),
+            source_type: 'explicit_chat',
+            metadata,
+          })
+          .eq('id', existingMemory.id);
+        if (confirmationError) {
+          console.warn('[memory:explicit-save] duplicate reused; confirmation update failed:', confirmationError.message);
+        }
+      }
       console.info(`[memory:explicit-save] duplicate reused id=${existingMemory.id}`);
       return {
         ok: true,
@@ -1144,7 +1167,10 @@ async function executeActionTool(name, input) {
       };
     }
 
-    const { data, error } = await saveMemoryWithEmbedding(normalized.summary);
+    const { data, error } = await saveMemoryWithEmbedding(normalized.summary, {
+      source_type: 'explicit_chat',
+      last_confirmed_at: new Date().toISOString(),
+    });
     if (error || !data?.id) {
       console.error('[memory:explicit-save] insert failed:', error?.message || 'database returned no record');
       return {
@@ -2567,6 +2593,18 @@ async function getEmbedding(text) {
   return embeddings?.[0] || null;
 }
 
+// Repair historical memories with a bounded background batch using the existing
+// Jina embedding configuration. This does not call a chat model.
+scheduleMemoryEmbeddingBackfill({
+  supabase,
+  getEmbeddings,
+  apiKey: process.env.JINA_API_KEY,
+  batchSize: 12,
+  intervalMs: 6 * 60 * 60 * 1000,
+  initialDelayMs: 60 * 1000,
+  logger: console,
+});
+
 // 余弦相似度
 function cosineSimilarity(a, b) {
   if (!a || !b || a.length !== b.length) return 0;
@@ -2712,23 +2750,67 @@ function assessLongMemoryCandidate(summary) {
   return { ok: true };
 }
 
-// 存记忆时顺手生成向量（不阻塞主流程）
+// Save durable facts with source provenance. Automatic journal retries are
+// idempotent by source message ID; distinct later user messages can confirm a fact.
 async function saveMemoryWithEmbedding(summary, extra = {}, options = {}) {
   if (options.guardLongMemory) {
     const assessment = assessLongMemoryCandidate(summary);
     if (!assessment.ok) return { data: null, error: null, rejected: assessment };
   }
+
+  if (options.dedupeExact) {
+    const { data: existing, error: lookupError } = await supabase.from('memories')
+      .select('id, summary, metadata, source_id, source_type, last_confirmed_at, embedding')
+      .eq('summary', summary)
+      .neq('memory_tier', 'archived')
+      .order('timestamp', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (lookupError) return { data: null, error: lookupError };
+
+    if (existing?.id) {
+      const sameSource = extra.source_id
+        && String(existing.source_id || '') === String(extra.source_id);
+      if (options.markConfirmed && !sameSource) {
+        const metadata = {
+          ...(existing.metadata && typeof existing.metadata === 'object' ? existing.metadata : {}),
+          _ourhome_confirmation_event: true,
+        };
+        const { data: refreshed, error: confirmError } = await supabase.from('memories')
+          .update({
+            source_type: extra.source_type || existing.source_type || 'chat_journal',
+            source_id: extra.source_id || existing.source_id || null,
+            last_confirmed_at: extra.last_confirmed_at || new Date().toISOString(),
+            last_referenced_at: extra.last_referenced_at || new Date().toISOString(),
+            metadata,
+          })
+          .eq('id', existing.id)
+          .select()
+          .single();
+        if (confirmError) return { data: null, error: confirmError };
+        return { data: refreshed || existing, error: null, duplicate: true };
+      }
+      return { data: existing, error: null, duplicate: true };
+    }
+  }
+
   const { data, error } = await supabase.from('memories')
     .insert({ summary, session_id: 'global', weight: 1, is_protected: false, ...extra })
     .select().single();
   if (error) return { data: null, error };
-  // 后台生成向量，存回去，不等它完成
+
+  // The bounded backfill loop repairs missed historical vectors; new records keep
+  // the existing non-blocking fast path.
   getEmbedding(summary).then(embedding => {
-    if (embedding) {
-      supabase.from('memories').update({ embedding }).eq('id', data.id).catch(console.error);
+    if (Array.isArray(embedding) && embedding.length === 1024) {
+      return supabase.from('memories')
+        .update({ embedding })
+        .eq('id', data.id)
+        .is('embedding', null);
     }
+    return null;
   }).catch(console.error);
-  return { data, error: null };
+  return { data, error: null, duplicate: false };
 }
 
 function parseJsonObject(text) {
@@ -3039,7 +3121,7 @@ async function loadTodayMemoryContext(dateKey) {
       .eq('summary_date', dateKey)
       .maybeSingle(),
     supabase.from('memory_marks')
-      .select('id, topic, emotion, summary, tags, importance, created_at')
+      .select('id, mark_date, topic, emotion, summary, tags, importance, should_continue, created_at, updated_at')
       .eq('should_continue', true)
       .in('status', ['active', 'continued'])
       .gte('created_at', workingMemoryCutoff(now))
@@ -3048,28 +3130,6 @@ async function loadTodayMemoryContext(dateKey) {
       .limit(8),
   ]);
   return { summary: summary || null, openMarks: openMarks || [] };
-}
-
-function buildTodayMemoryPromptBlock({ summary, openMarks }) {
-  const blocks = [];
-  if (summary?.summary) {
-    blocks.push(`【今日摘要】\n${summary.summary}`);
-  }
-  const highlights = Array.isArray(summary?.highlights) ? summary.highlights.filter(Boolean).slice(0, 5) : [];
-  if (highlights.length) {
-    blocks.push(`【今日重点】\n${highlights.map(item => `- ${item}`).join('\n')}`);
-  }
-  const openThreads = [
-    ...(Array.isArray(summary?.open_threads) ? summary.open_threads : []),
-    ...(openMarks || []).map(mark => mark.summary || mark.topic),
-  ]
-    .map(item => compactLine(item, 120))
-    .filter(Boolean);
-  const uniqueThreads = [...new Set(openThreads)].slice(0, 8);
-  if (uniqueThreads.length) {
-    blocks.push(`【今天还没聊完的事】\n${uniqueThreads.map(item => `- ${item}`).join('\n')}`);
-  }
-  return blocks.join('\n\n');
 }
 
 async function loadPinnedFavorites() {
@@ -3263,8 +3323,13 @@ async function recordMemoryJournalTurn({
   if (longMemory.should_save && longSummary) {
     const { data: savedMemory, error: memoryError, rejected } = await saveMemoryWithEmbedding(
       longSummary,
-      { last_referenced_at: now.toISOString() },
-      { guardLongMemory: true },
+      {
+        source_type: 'chat_journal',
+        source_id: userMessageId ? String(userMessageId) : null,
+        last_confirmed_at: now.toISOString(),
+        last_referenced_at: now.toISOString(),
+      },
+      { guardLongMemory: true, dedupeExact: true, markConfirmed: true },
     );
     if (memoryError) persistenceErrors.push(`长期记忆: ${memoryError.message}`);
     else if (rejected) console.info('[memory:journal] long-memory candidate rejected:', rejected.reason);
@@ -5257,7 +5322,10 @@ app.get('/memories', async (req, res) => {
 app.post('/memories', async (req, res) => {
   const { summary } = req.body;
   if (!summary) return res.status(400).json({ error: '缺少summary' });
-  const { data, error } = await saveMemoryWithEmbedding(summary);
+  const { data, error } = await saveMemoryWithEmbedding(summary, {
+    source_type: 'manual',
+    last_confirmed_at: new Date().toISOString(),
+  });
   if (error) return res.status(500).json({ error: error.message });
   res.json(data);
 });
@@ -7288,7 +7356,7 @@ app.get('/dream', async (req, res) => {
     for (const summary of newSummaries) {
       const result = await saveMemoryWithEmbedding(
         summary,
-        { last_referenced_at: now.toISOString() },
+        { source_type: 'dreaming', last_referenced_at: now.toISOString() },
         { guardLongMemory: true },
       );
       if (result.rejected) rejected.push({ summary, reason: result.rejected.reason });
