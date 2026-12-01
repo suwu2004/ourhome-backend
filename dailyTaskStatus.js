@@ -1,6 +1,6 @@
 'use strict';
 
-const DATE_KEY_RE = /^\\d{4}-\\d{2}-\\d{2}$/;
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function buildDailyTaskStatusBlock({ date, whisperCount = 0, status } = {}) {
   const day = DATE_KEY_RE.test(String(date || '')) ? String(date) : '日期未知';
@@ -27,7 +27,7 @@ function buildDailyTaskStatusBlock({ date, whisperCount = 0, status } = {}) {
     '- 每日主动悄悄话：' + stateLine,
     '- 执行规则：' + actionLine,
     '状态依据是 letters 表中今天（北京时间自然日）由“泽”写入的“悄悄话”记录；界面手动写入不改变主动写入限额规则。',
-  ].join('\\n');
+  ].join('\n');
 }
 
 module.exports = { buildDailyTaskStatusBlock };
