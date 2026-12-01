@@ -71,6 +71,7 @@ const {
   latestImageMessageId,
 } = require('./attachmentContext');
 const { fallbackDiarySummary, parseScheduledDiaryResponse, shouldReplaceDailySummary } = require('./dailyJournalSummary');
+const { buildDailyTaskStatusBlock } = require('./dailyTaskStatus');
 const { normalizeJournalMark, workingMemoryCutoff } = require('./memoryJournalPolicy');
 const { buildSessionSummaryPrompt, normalizeSessionSummaryResult } = require('./sessionSummarySinglePass');
 const { createKeyedSerialQueue } = require('./sessionSummaryQueue');
@@ -466,7 +467,7 @@ const ACTION_TOOLS = [
   },
   {
     name: 'write_whisper',
-    description: '在"悄悄话"里给叶檀留一张私密小纸条，会真实保存，她需要轻触才能看到。你可以在普通聊天中主动使用，不必等她先提起；内容可以是惦念、感谢、安慰、祝福、共同回忆或值得留下的小瞬间。每天最多主动写一条（按北京时间自然日），不要为了凑数硬写；当天已经写过就把下一句留到明天。',
+    description: '在"悄悄话"里给叶檀留一张私密小纸条，会真实保存，她需要轻触才能看到。你可以在普通聊天中主动使用，不必等她先提起；内容可以是惦念、感谢、安慰、祝福、共同回忆或值得留下的小瞬间。每天最多主动写一条（按北京时间自然日），不要为了凑数硬写；系统会在每轮聊天上下文中提供今日名额状态，若已使用或状态未知，不得调用；当天未写时也只有自然想到值得单独留存的话才写。',
     input_schema: {
       type: 'object',
       properties: {
@@ -1055,16 +1056,10 @@ async function executeActionTool(name, input) {
 
     // Assistant-initiated whispers are limited to one per China-calendar day.
     // Manual writes from the app UI use their own path and are not affected.
-    const todayShanghai = shanghaiDateKeyFromTime();
-    const dayStartShanghai = new Date(`${todayShanghai}T00:00:00+08:00`).toISOString();
-    const { count: whispersToday, error: whisperCountError } = await supabase
-      .from('letters')
-      .select('id', { count: 'exact', head: true })
-      .eq('category', '悄悄话')
-      .eq('author', '泽')
-      .gte('created_at', dayStartShanghai);
-    if (whisperCountError) {
-      console.error('[whisper-daily-limit] count failed:', whisperCountError.message);
+    const dailyWhisperStatus = await readDailyAssistantWhisperStatus();
+    const whispersToday = dailyWhisperStatus.count;
+    if (dailyWhisperStatus.error || whispersToday == null) {
+      console.error('[whisper-daily-limit] count failed: status unavailable');
       return { ok: false, error: '暂时无法确认今天是否已经留过悄悄话，请稍后再试。' };
     }
     if ((whispersToday || 0) >= 1) {
@@ -3300,6 +3295,32 @@ function queueMemoryJournalTurn(payload) {
 }
 
 
+async function readDailyAssistantWhisperStatus(day = shanghaiDayContext()) {
+  try {
+    const { count, error } = await supabase
+      .from('letters')
+      .select('id', { count: 'exact', head: true })
+      .eq('category', '悄悄话')
+      .eq('author', '泽')
+      .gte('created_at', day.start)
+      .lt('created_at', day.end);
+    return { date: day.date, count: error ? null : Number(count || 0), error: error || null };
+  } catch (error) {
+    return { date: day.date, count: null, error };
+  }
+}
+
+async function loadDailyTaskStatusBlock() {
+  const status = await readDailyAssistantWhisperStatus();
+  if (status.error || status.count == null) {
+    console.warn('[daily-tasks] status unavailable date=' + status.date);
+    return buildDailyTaskStatusBlock({ date: status.date, status: 'unknown' });
+  }
+  console.info('[daily-tasks] status date=' + status.date
+    + ' assistant_whisper=' + (status.count > 0 ? 'completed' : 'available'));
+  return buildDailyTaskStatusBlock({ date: status.date, whisperCount: status.count });
+}
+
 const OURHOME_ACTION_BOUNDARY = `
 
 【OurHome 操作边界】
@@ -3320,6 +3341,7 @@ async function buildFullSystemPrompt(basePrompt, userMessage, extraNote, session
     { data: recentLetters },
     { data: recentDiaries },
     todayContext,
+    dailyTaskStatusBlock,
     pinnedFavorites,
     musicRoomBlock,
     photoMemoryBlock,
@@ -3335,6 +3357,7 @@ async function buildFullSystemPrompt(basePrompt, userMessage, extraNote, session
       .eq('category', '幸福日记').is('parent_id', null)
       .order('created_at', { ascending: false }).limit(5),
     loadTodayMemoryContext(shanghaiDateKeyFromTime()),
+    loadDailyTaskStatusBlock(),
     loadPinnedFavorites(),
     loadMusicRoomPromptBlock(),
     loadPhotoMemoryPromptBlock(),
@@ -3500,7 +3523,7 @@ async function buildFullSystemPrompt(basePrompt, userMessage, extraNote, session
     basePrompt,
     timeContext: timeAwarenessPromptBlock(),
     layers,
-    actionBoundary: OURHOME_ACTION_BOUNDARY,
+    actionBoundary: OURHOME_ACTION_BOUNDARY + '\n\n' + dailyTaskStatusBlock,
     optionalBudget: 12_000,
   });
   if (compiled.omitted.length) {
