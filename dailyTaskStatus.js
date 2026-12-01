@@ -4,9 +4,14 @@ const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function buildDailyTaskStatusBlock({ date, whisperCount = 0, status } = {}) {
   const day = DATE_KEY_RE.test(String(date || '')) ? String(date) : '日期未知';
+  const hasValidCount = whisperCount !== null
+    && whisperCount !== undefined
+    && whisperCount !== ''
+    && Number.isFinite(Number(whisperCount))
+    && Number(whisperCount) >= 0;
   const normalizedStatus = status === 'unknown'
     ? 'unknown'
-    : Number.isFinite(Number(whisperCount))
+    : hasValidCount
       ? (Number(whisperCount) > 0 ? 'completed' : 'available')
       : 'unknown';
 
