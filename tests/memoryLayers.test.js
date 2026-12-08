@@ -85,7 +85,7 @@ test('自动临时记忆按各自 expires_at 到期，不再在 72 小时后统�
   assert.match(memoryPatch, /should_continue.*eq\.false/);
   assert.match(memoryPatch, /row\?\.should_continue !== true/);
   assert.doesNotMatch(memoryPatch, /updated_at.*lt\.\$\{cutoff\}/s);
-  assert.match(memoryPatch, /working_memory_lifecycle: 'expire-at-configured-retention-v3'/);
+  assert.match(memoryPatch, /working_memory_lifecycle: 'preserve-open-threads-v4'/);
   const expiry = memoryPatch.slice(
     memoryPatch.indexOf('async function expireElapsedWorkingMemory'),
     memoryPatch.indexOf('async function runMemoryConsolidation'),
