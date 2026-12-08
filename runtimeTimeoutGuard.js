@@ -6,6 +6,7 @@ const LEARNING_PLAN_TIMEOUT_MS = 60_000;
 const MEMORY_JOURNAL_TIMEOUT_MS = 60_000;
 const VISION_READER_TIMEOUT_MS = 150_000;
 const DAILY_WRITING_TIMEOUT_MS = 120_000;
+const DAILY_MOOD_TIMEOUT_MS = 60_000;
 const TOYBOX_TIMEOUT_MS = 75_000;
 const HEARTBEAT_TIMEOUT_MS = 75_000;
 
@@ -49,10 +50,13 @@ function isVisionReaderText(system, text) {
   return system.includes('OurHome 的图片代读器') || text.includes('OurHome 的图片代读器');
 }
 
+function isDailyMoodText(text) {
+  return text.includes('心情日历里已经写下的内容')
+    || text.includes('给今天留一个心情表情和一小段真诚自然的话');
+}
+
 function isDailyWritingText(text) {
   return text.includes('现在已经到了每天收好这一天的时间')
-    || text.includes('心情日历里已经写下的内容')
-    || text.includes('给今天留一个心情表情和一小段真诚自然的话')
     || (text.includes('属于"幸福日记"的日记') && text.includes('严格按照这个格式输出'));
 }
 
@@ -61,9 +65,8 @@ function timeoutForRequest(init = {}) {
   if (purpose === 'luze-learning-plan') return LEARNING_PLAN_TIMEOUT_MS;
   if (purpose === 'memory-journal') return MEMORY_JOURNAL_TIMEOUT_MS;
   if (purpose === 'vision-reader') return VISION_READER_TIMEOUT_MS;
-  if (purpose === 'daily-writing' || purpose === 'happiness-diary' || purpose === 'daily-mood') {
-    return DAILY_WRITING_TIMEOUT_MS;
-  }
+  if (purpose === 'daily-mood') return DAILY_MOOD_TIMEOUT_MS;
+  if (purpose === 'daily-writing' || purpose === 'happiness-diary') return DAILY_WRITING_TIMEOUT_MS;
 
   const body = safeJsonBody(init);
   if (!body || typeof body !== 'object' || !body.model) return 0;
@@ -75,6 +78,7 @@ function timeoutForRequest(init = {}) {
   if (text.includes('请为 OurHome 的记忆日志分析刚刚这一轮聊天')) return MEMORY_JOURNAL_TIMEOUT_MS;
 
   if (isVisionReaderText(system, text)) return VISION_READER_TIMEOUT_MS;
+  if (isDailyMoodText(text)) return DAILY_MOOD_TIMEOUT_MS;
   if (isDailyWritingText(text)) return DAILY_WRITING_TIMEOUT_MS;
   if (text.includes('【玩具箱】') || text.includes('【玩具熊】')) return TOYBOX_TIMEOUT_MS;
   if (text.includes('自动心跳提醒你')) return HEARTBEAT_TIMEOUT_MS;
@@ -86,6 +90,7 @@ module.exports = {
   MEMORY_JOURNAL_TIMEOUT_MS,
   VISION_READER_TIMEOUT_MS,
   DAILY_WRITING_TIMEOUT_MS,
+  DAILY_MOOD_TIMEOUT_MS,
   TOYBOX_TIMEOUT_MS,
   HEARTBEAT_TIMEOUT_MS,
   safeJsonBody,
