@@ -19,6 +19,10 @@ const expiredStatusMigration = fs.readFileSync(
   path.join(__dirname, '..', 'supabase', 'migrations', '20260813082000_allow_expired_memory_marks.sql'),
   'utf8',
 );
+const openThreadRetentionMigration = fs.readFileSync(
+  path.join(__dirname, '..', 'supabase', 'migrations', '20261208120000_preserve_unfinished_working_memory.sql'),
+  'utf8',
+);
 const memoryPatch = fs.readFileSync(path.join(__dirname, '..', 'memoryLayerPatch.js'), 'utf8');
 const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
 
@@ -78,13 +82,15 @@ test('自动临时记忆按各自 expires_at 到期，不再在 72 小时后统�
   assert.match(memoryPatch, /expires_at.*lte\.\$\{now\.toISOString\(\)\}/s);
   assert.match(memoryPatch, /metadata\?\.assistant_message_id/);
   assert.match(memoryPatch, /status: 'expired'/);
+  assert.match(memoryPatch, /should_continue.*eq\.false/);
+  assert.match(memoryPatch, /row\?\.should_continue !== true/);
   assert.doesNotMatch(memoryPatch, /updated_at.*lt\.\$\{cutoff\}/s);
   assert.match(memoryPatch, /working_memory_lifecycle: 'expire-at-configured-retention-v3'/);
   const expiry = memoryPatch.slice(
     memoryPatch.indexOf('async function expireElapsedWorkingMemory'),
     memoryPatch.indexOf('async function runMemoryConsolidation'),
   );
-  assert.doesNotMatch(expiry, /should_continue.*false/);
+  assert.match(expiry, /should_continue.*eq\.false/);
   assert.doesNotMatch(memoryPatch, /DELETE[^\n]*memory_marks/i);
 });
 
@@ -95,11 +101,20 @@ test('memory-log separates active context from archived history and returns dail
   assert.match(route, /\.in\('status', \['active', 'continued'\]\)/);
   assert.match(route, /historyMarks: historyMarks \|\| \[\]/);
   assert.match(route, /summaries: summaries \|\| \[\]/);
-  assert.match(route, /\.gte\('updated_at', activeCutoff\)/);
-  assert.match(route, /status\.in\.\(archived,expired,resolved\),and\(status\.in\.\(active,continued\),updated_at\.lt/);
+  assert.doesNotMatch(route, /\.gte\('updated_at', activeCutoff\)/);
+  assert.match(route, /\.in\('status', \['archived', 'expired', 'resolved'\]\)/);
+  assert.match(route, /\.limit\(100\)/);
   assert.doesNotMatch(route, /\.eq\('should_continue', true\)/);
 });
 
 test('生产启动只走 node server.js，由 runtimeConfig 统一加载 runtimeBootstrap', () => {
   assert.equal(packageJson.scripts.start, 'node -r ./runtimeBootstrap server.js');
+});
+
+
+test('unfinished working-memory threads have no automatic expiry and legacy expired open threads are restored', () => {
+  assert.match(openThreadRetentionMigration, /if coalesce\(new\.should_continue, false\) then\s+new\.expires_at := null/i);
+  assert.match(openThreadRetentionMigration, /status = 'continued'[\s\S]*should_continue = true[\s\S]*status = 'expired'/i);
+  assert.match(openThreadRetentionMigration, /where coalesce\(should_continue, false\) = false/i);
+  assert.doesNotMatch(openThreadRetentionMigration, /delete\s+from\s+public\.memory_marks/i);
 });
