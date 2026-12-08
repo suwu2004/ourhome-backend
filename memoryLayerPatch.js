@@ -177,8 +177,9 @@ async function expireElapsedWorkingMemory(now = new Date()) {
   // The 72-hour window is for chat retrieval and thread matching, not data retention.
   // Expire automatic marks only after their row-specific expires_at deadline.
   const query = new URL(`${baseUrl}/rest/v1/memory_marks`);
-  query.searchParams.set('select', 'id,metadata,expires_at');
+  query.searchParams.set('select', 'id,metadata,expires_at,should_continue');
   query.searchParams.set('status', 'in.(active,continued)');
+  query.searchParams.set('should_continue', 'eq.false');
   query.searchParams.set('expires_at', `lte.${now.toISOString()}`);
   query.searchParams.set('order', 'expires_at.asc');
   query.searchParams.set('limit', String(STALE_WORKING_MEMORY_LIMIT));
@@ -193,7 +194,8 @@ async function expireElapsedWorkingMemory(now = new Date()) {
   }
   const rows = await staleResponse.json().catch(() => []);
   const autoIds = (Array.isArray(rows) ? rows : [])
-    .filter(row => Boolean(row?.metadata?.assistant_message_id)
+    .filter(row => row?.should_continue !== true
+      && Boolean(row?.metadata?.assistant_message_id)
       && Number.isFinite(Date.parse(row?.expires_at || ''))
       && Date.parse(row.expires_at) <= now.getTime())
     .map(row => String(row.id || '').trim())
@@ -288,7 +290,7 @@ try {
         ...body,
         memory_layers: 'model-owned-working-memory-v4',
         working_memory_dedup: 'rolling-thread-v3-cross-session',
-        working_memory_lifecycle: 'expire-at-configured-retention-v3',
+        working_memory_lifecycle: 'preserve-open-threads-v4',
       };
     }
     return originalJson.call(this, body);
