@@ -5506,6 +5506,12 @@ app.patch('/memory-marks/:id', async (req, res) => {
   }
   if (req.body?.topic !== undefined) updates.topic = compactLine(req.body.topic, 80) || null;
   if (req.body?.should_continue !== undefined) updates.should_continue = Boolean(req.body.should_continue);
+  if (req.body?.expires_at !== undefined) {
+    if (req.body.expires_at !== null && !Number.isFinite(Date.parse(req.body.expires_at))) {
+      return res.status(400).json({ error: '到期时间格式不正确' });
+    }
+    updates.expires_at = req.body.expires_at;
+  }
   if (Object.keys(updates).length === 0) return res.status(400).json({ error: '没有需要修改的内容' });
   const { data, error } = await supabase.from('memory_marks')
     .update(updates)
