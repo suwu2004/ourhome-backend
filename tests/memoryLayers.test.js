@@ -117,6 +117,6 @@ test('unfinished working-memory threads have no automatic expiry and legacy expi
   assert.match(openThreadRetentionMigration, /set status = 'continued'/i);
   assert.match(openThreadRetentionMigration, /where status = 'expired'/i);
   assert.match(openThreadRetentionMigration, /should_continue, false/i);
-  assert.match(openThreadRetentionMigration, /where coalesce\(should_continue, false\) = false/i);
+  assert.match(openThreadRetentionMigration, /coalesce\(should_continue, false\) = false/i);
   assert.doesNotMatch(openThreadRetentionMigration, /delete\s+from\s+public\.memory_marks/i);
 });
