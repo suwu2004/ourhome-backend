@@ -9,6 +9,7 @@ const {
   MEMORY_JOURNAL_TIMEOUT_MS,
   VISION_READER_TIMEOUT_MS,
   DAILY_WRITING_TIMEOUT_MS,
+  DAILY_MOOD_TIMEOUT_MS,
   TOYBOX_TIMEOUT_MS,
   HEARTBEAT_TIMEOUT_MS,
   timeoutForRequest,
@@ -48,13 +49,18 @@ test('vision reader gets a 150-second ceiling without retrying', () => {
   assert.equal(timeoutForRequest(modelInit({ system: '你是 OurHome 的图片代读器，只描述图片。' })), 150_000);
 });
 
-test('daily writing gets a 120-second ceiling using purpose or exact writer prompts', () => {
+test('Happiness Diary keeps a 120-second ceiling for long-form writing', () => {
   assert.equal(DAILY_WRITING_TIMEOUT_MS, 120_000);
   assert.equal(timeoutForRequest(modelInit({ purpose: 'daily-writing' })), 120_000);
   assert.equal(timeoutForRequest(modelInit({ purpose: 'happiness-diary' })), 120_000);
-  assert.equal(timeoutForRequest(modelInit({ purpose: 'daily-mood' })), 120_000);
   assert.equal(timeoutForRequest(modelInit({ message: '现在已经到了每天收好这一天的时间。请写一篇日记。' })), 120_000);
-  assert.equal(timeoutForRequest(modelInit({ message: '这是 2026-08-09 这一天，心情日历里已经写下的内容：今天很好。' })), 120_000);
+});
+
+test('short Mood Calendar generation gets a separate 60-second ceiling', () => {
+  assert.equal(DAILY_MOOD_TIMEOUT_MS, 60_000);
+  assert.equal(timeoutForRequest(modelInit({ purpose: 'daily-mood' })), 60_000);
+  assert.equal(timeoutForRequest(modelInit({ message: '这是 2026-08-09 这一天，心情日历里已经写下的内容：今天很好。' })), 60_000);
+  assert.equal(timeoutForRequest(modelInit({ message: '请以陆泽的身份给今天留一个心情表情和一小段真诚自然的话。' })), 60_000);
 });
 
 test('Toybox model calls get one 75-second call window', () => {
