@@ -3136,9 +3136,9 @@ async function loadTodayMemoryContext(dateKey) {
       .select('id, mark_date, topic, emotion, summary, tags, importance, should_continue, created_at, updated_at')
       .eq('should_continue', true)
       .in('status', ['active', 'continued'])
-      .gte('created_at', workingMemoryCutoff(now))
       .or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`)
-      .order('created_at', { ascending: false })
+      .order('importance', { ascending: false })
+      .order('updated_at', { ascending: false })
       .limit(8),
   ]);
   return { summary: summary || null, openMarks: openMarks || [] };
@@ -5448,9 +5448,8 @@ app.get('/memory-log', async (req, res) => {
 
     const nowDate = new Date();
     const now = nowDate.toISOString();
-    // Keep the visible working set small and aligned with the 72-hour chat
-    // continuation window. Older, still-retained rows remain browsable as history.
-    const activeCutoff = new Date(nowDate.getTime() - 72 * 60 * 60 * 1000).toISOString();
+    // The 72-hour window is only a hot-context/dedupe window. Open work must remain
+    // visible until explicitly resolved or archived, regardless of age.
     const [{ data: summaries, error: summariesError }, { data: marks, error: marksError }, { data: historyMarks, error: historyError }] = await Promise.all([
       supabase.from('daily_summaries')
         .select('*')
@@ -5462,15 +5461,16 @@ app.get('/memory-log', async (req, res) => {
         .in('status', ['active', 'continued'])
         .gte('mark_date', startKey)
         .lte('mark_date', date)
-        .gte('updated_at', activeCutoff)
         .or(`expires_at.is.null,expires_at.gt.${now}`)
+        .order('should_continue', { ascending: false })
+        .order('importance', { ascending: false })
         .order('updated_at', { ascending: false })
-        .limit(40),
+        .limit(100),
       supabase.from('memory_marks')
         .select('*')
         .gte('mark_date', startKey)
         .lte('mark_date', date)
-        .or(`status.in.(archived,expired,resolved),and(status.in.(active,continued),updated_at.lt.${activeCutoff})`)
+        .in('status', ['archived', 'expired', 'resolved'])
         .order('created_at', { ascending: false })
         .limit(200),
     ]);

@@ -44,15 +44,20 @@ test('working-memory overview shows stored short-term context without changing C
   assert.equal(broadenWorkingMemoryList(promptRead), promptRead);
 });
 
-test('working-memory prompt window stays short while the history remains stored', () => {
+test('72-hour dedupe window remains separate from unfinished-thread retention', () => {
   assert.equal(WORKING_MEMORY_WINDOW_HOURS, 72);
   assert.equal(
     workingMemoryCutoff(new Date('2026-08-13T12:00:00.000Z')),
     '2026-08-10T12:00:00.000Z',
   );
-  assert.match(server, /gte\('created_at', workingMemoryCutoff\(now\)\)/);
+  const todayContext = server.split('async function loadTodayMemoryContext')[1].split('async function loadPinnedFavorites')[0];
+  assert.doesNotMatch(todayContext, /workingMemoryCutoff/);
+  assert.match(todayContext, /\.eq\('should_continue', true\)/);
+  assert.match(todayContext, /\.limit\(8\)/);
   assert.match(server, /gte\('mark_date', startKey\)/);
   assert.match(server, /lte\('mark_date', date\)/);
+  const overview = server.split("app.get('/memory-log'")[1].split("app.patch('/memory-marks/:id'")[0];
+  assert.doesNotMatch(overview, /activeCutoff/);
 });
 
 test('memory journal retries one time only when analysis JSON is empty or invalid', () => {
