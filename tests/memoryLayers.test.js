@@ -114,7 +114,7 @@ test('生产启动只走 node server.js，由 runtimeConfig 统一加载 runtime
 
 test('unfinished working-memory threads have no automatic expiry and legacy expired open threads are restored', () => {
   assert.match(openThreadRetentionMigration, /if coalesce\(new\.should_continue, false\) then\s+new\.expires_at := null/i);
-  assert.match(openThreadRetentionMigration, /set status = 'continued',[\\s\\S]*where status = 'expired'[\\s\\S]*should_continue, false\\) = true/i);
+  assert.match(openThreadRetentionMigration, /set status = 'continued',[\s\S]*where status = 'expired'[\s\S]*should_continue, false\) = true/i);
   assert.match(openThreadRetentionMigration, /where coalesce\(should_continue, false\) = false/i);
   assert.doesNotMatch(openThreadRetentionMigration, /delete\s+from\s+public\.memory_marks/i);
 });
