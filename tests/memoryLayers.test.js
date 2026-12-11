@@ -24,6 +24,10 @@ const openThreadRetentionMigration = fs.readFileSync(
   'utf8',
 );
 const memoryPatch = fs.readFileSync(path.join(__dirname, '..', 'memoryLayerPatch.js'), 'utf8');
+const shortFactRetentionMigration = fs.readFileSync(
+  path.join(__dirname, '..', 'supabase', 'migrations', '20261211130000_tighten_working_memory_lifecycle.sql'),
+  'utf8',
+);
 const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
 
 test('记忆层级固定为临时、阶段、核心和归档', () => {
@@ -119,4 +123,13 @@ test('unfinished working-memory threads have no automatic expiry and legacy expi
   assert.match(openThreadRetentionMigration, /should_continue, false/i);
   assert.match(openThreadRetentionMigration, /coalesce\(should_continue, false\) = false/i);
   assert.doesNotMatch(openThreadRetentionMigration, /delete\s+from\s+public\.memory_marks/i);
+});
+
+
+test('non-continuing automatic notes expire after 72h while explicit open threads remain protected', () => {
+  assert.match(shortFactRetentionMigration, /interval '72 hours'/i);
+  assert.match(shortFactRetentionMigration, /should_continue, false/i);
+  assert.match(shortFactRetentionMigration, /should_remember, false/i);
+  assert.match(shortFactRetentionMigration, /should_continue, true/i);
+  assert.doesNotMatch(shortFactRetentionMigration, /delete\\s+from\\s+public\\.memory_marks/i);
 });
