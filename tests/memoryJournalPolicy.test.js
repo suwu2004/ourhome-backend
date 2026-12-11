@@ -7,6 +7,7 @@ const path = require('node:path');
 const {
   WORKING_MEMORY_WINDOW_HOURS,
   normalizeJournalMark,
+  isExplicitOpenThread,
   workingMemoryCutoff,
 } = require('../memoryJournalPolicy');
 const { broadenWorkingMemoryList } = require('../memoryLayerPatch');
@@ -24,8 +25,8 @@ test('working memory requires a real summary and an explicit model store decisio
 
 test('journal model schema includes the explicit store decision consumed by persistence', () => {
   assert.match(server, /"should_store": true或false/);
-  assert.match(server, /should_store 与 should_continue 分开判断/);
-  assert.match(server, /具体生活细节.*刚吃\/喝了什么/);
+  assert.match(server, /should_store 与 should_continue 必须分开判断/);
+  assert.match(server, /单次饮食饮水.*不得标成未完成事项/);
 });
 
 test('journal persistence checks database write results instead of equating provider success with saved memory', () => {
@@ -91,4 +92,81 @@ test('chat-created records ignore repeated exact writes within a short window', 
   for (const action of ["save_favorite", "manage_home_memo", "manage_milestone"]) {
     assert.ok(server.includes("if (name === '" + action + "')"), action + " is guarded");
   }
+});
+
+
+test('普通生活碎片即使模型误标待续，也不会进入永久未完成层', () => {
+  const cases = [
+    ['我今天吃了一个三明治。', '吃完就休息一下。'],
+    ['我刚刚买了杯拿铁。', '听起来不错。'],
+    ['我现在到家了。', '辛苦啦，先休息。'],
+    ['我今天逛完街回来了。', '那就早点歇着。'],
+  ];
+  for (const [userText, assistantText] of cases) {
+    const mark = normalizeJournalMark(
+      { summary: '一条近期生活记录', should_store: true, should_continue: true },
+      { userText, assistantText },
+    );
+    assert.equal(mark.shouldStore, true);
+    assert.equal(mark.shouldContinue, false, userText);
+  }
+});
+
+test('明确未完成的任务和等待具体反馈仍保留待续状态', () => {
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
+    userText: '宝宝帮我检查这份教案。',
+    assistantText: '我正在检查，接下来会把问题逐条标出来。',
+  }), true);
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
+    userText: '宝宝帮我检查这份教案。',
+    assistantText: '我已经开始检查，接下来会把问题逐条标出来。',
+  }), true);
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
+    userText: '我还在等学校那边的最终回复。',
+    assistantText: '收到回复后我们再核对。',
+  }), true);
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
+    userText: '我还在等学校那边的最终回复。',
+    assistantText: '我已经收到最终回复，核对完成了。',
+  }), false);
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
+    userText: '我今天买了杯咖啡。',
+    assistantText: '我想知道好不好喝。',
+  }), false);
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
+    userText: '宝宝帮我看看这篇作文。',
+    assistantText: '已经看完并改好了。',
+  }), false);
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
+    userText: '我今天很累，想早点睡。',
+    assistantText: '那就好好休息。',
+  }), false);
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
+    userText: 'OurHome 的临时记忆问题还是很大。',
+    assistantText: '我会继续排查写入和归档链路。',
+  }), true);
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
+    userText: '我明天下午要参加面试，还需要核对材料。',
+    assistantText: '我会继续帮你核对。',
+  }), true);
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
+    userText: '帮我记住，我更喜欢简洁自然的语气。',
+    assistantText: '我会记住这个长期偏好。',
+  }), false);
+});
+
+test('server prompt不再把“未来可能被提起”当作未完成依据', () => {
+  assert.match(server, /必须表示事情客观上尚未结束/);
+  assert.match(server, /关心性追问/);
+  assert.doesNotMatch(server, /不要求必须存在明确任务或问号/);
 });
