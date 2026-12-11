@@ -74,7 +74,7 @@ test('model prompt makes storage explicit, sparse, and update-oriented', () => {
   const text = body.messages[0].content;
   assert.match(text, /should_store/);
   assert.match(text, /daily_summary 负责自然记录当天有意义的近况/);
-  assert.match(text, /mark 与 daily_summary 分开判断/);
+  assert.match(text, /should_store 与 should_continue 分离/);
   assert.match(text, /should_continue=true 只能用于客观未完成的工作/);
   assert.match(text, /topic 应稳定、简短、可复用/);
   assert.match(text, /long_memory 默认 should_save=false/);
