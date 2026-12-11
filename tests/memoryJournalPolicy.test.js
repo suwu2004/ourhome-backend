@@ -120,6 +120,11 @@ test('明确未完成的任务和等待具体反馈仍保留待续状态', () =>
   }), true);
   assert.equal(isExplicitOpenThread({
     shouldContinue: true,
+    userText: '宝宝帮我检查这份教案。',
+    assistantText: '我已经开始检查，接下来会把问题逐条标出来。',
+  }), true);
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
     userText: '我还在等学校那边的最终回复。',
     assistantText: '收到回复后我们再核对。',
   }), true);
