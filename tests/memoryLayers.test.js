@@ -130,6 +130,6 @@ test('non-continuing automatic notes expire after 72h while explicit open thread
   assert.match(shortFactRetentionMigration, /interval '72 hours'/i);
   assert.match(shortFactRetentionMigration, /should_continue, false/i);
   assert.match(shortFactRetentionMigration, /should_remember, false/i);
-  assert.match(shortFactRetentionMigration, /should_continue, true/i);
+  assert.match(shortFactRetentionMigration, /if coalesce\(new\.should_continue, false\) then/i);
   assert.doesNotMatch(shortFactRetentionMigration, /delete\\s+from\\s+public\\.memory_marks/i);
 });
