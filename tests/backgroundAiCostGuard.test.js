@@ -73,7 +73,7 @@ test('model prompt makes storage explicit, sparse, and update-oriented', () => {
   const body = addModelMemoryRules(journalBody('我不喜欢这种语气，以后别这样。', '好，我改。'));
   const text = body.messages[0].content;
   assert.match(text, /should_store/);
-  assert.match(text, /daily_summary 负责自然摄取当天有意义的近况/);
+  assert.match(text, /daily_summary 负责自然记录当天有意义的近况/);
   assert.match(text, /mark 与 daily_summary 分开判断/);
   assert.match(text, /should_continue=true 只能用于客观未完成的工作/);
   assert.match(text, /topic 应稳定、简短、可复用/);
@@ -131,7 +131,7 @@ test('memory rules distinguish recent-state capture from follow-up tasks', () =>
     '这几天学校事情比较多，我在带高一语文。',
     '我知道了。'
   )).messages[0].content;
-  assert.match(text, /daily_summary 负责自然摄取当天有意义的近况/);
+  assert.match(text, /daily_summary 负责自然记录当天有意义的近况/);
   assert.match(text, /单次饮食饮水.*通常只进入 daily_summary/);
   assert.match(text, /should_continue 必须为 false/);
   assert.doesNotMatch(text, /宁可不记/);
