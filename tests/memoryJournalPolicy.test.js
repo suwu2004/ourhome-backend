@@ -148,6 +148,21 @@ test('明确未完成的任务和等待具体反馈仍保留待续状态', () =>
     userText: '我今天很累，想早点睡。',
     assistantText: '那就好好休息。',
   }), false);
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
+    userText: 'OurHome 的临时记忆问题还是很大。',
+    assistantText: '我会继续排查写入和归档链路。',
+  }), true);
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
+    userText: '我明天下午要参加面试，还需要核对材料。',
+    assistantText: '我会继续帮你核对。',
+  }), true);
+  assert.equal(isExplicitOpenThread({
+    shouldContinue: true,
+    userText: '帮我记住，我更喜欢简洁自然的语气。',
+    assistantText: '我会记住这个长期偏好。',
+  }), false);
 });
 
 test('server prompt不再把“未来可能被提起”当作未完成依据', () => {
