@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { chatLocalToolNeeds, chatNeedsRemoteTools, selectChatTools } = require('../chatToolRouter');
+const { chatLocalToolNeeds, chatNeedsRemoteTools, chatNeedsGameTools, selectChatTools } = require('../chatToolRouter');
 
 const names = [
   'write_diary', 'write_whisper', 'save_memory', 'search_memories', 'search_chat_history', 'manage_memory',
@@ -78,6 +78,13 @@ test('实时信息才开放联网和 MCP 工具', () => {
   assert.ok(!routedNames('查一下我的聊天记录').includes('web_search'));
   assert.equal(chatNeedsRemoteTools('查一下今天最新天气'), true);
   assert.equal(chatNeedsRemoteTools('查一下我的聊天记录'), false);
+});
+
+
+test('游戏意图只开放远程 MCP，不顺带加载联网搜索', () => {
+  assert.equal(chatNeedsGameTools('陆泽去岛上玩一会儿'), true);
+  assert.equal(chatNeedsGameTools('今天想你了，抱抱'), false);
+  assert.deepEqual(routedNames('陆泽去岛上玩一会儿'), ['mcp_12345678_weather']);
 });
 
 test('省略式确认会参考最近几条上下文继续开放同一房间工具', () => {
