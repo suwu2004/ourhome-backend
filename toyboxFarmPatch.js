@@ -7,7 +7,7 @@ const originalListen = express.application.listen;
 const FARM_GAME = 'farm';
 const FARM_DAY_MS = 8 * 60 * 60 * 1000;
 const AUTONOMY_INTERVAL_MS = 4 * 60 * 60 * 1000;
-const SCHEDULER_INTERVAL_MS = 15 * 60 * 1000;
+const SCHEDULER_INTERVAL_MS = 60 * 60 * 1000;
 const MAX_CATCHUP_DAYS = 180;
 const MAX_ACTIONS_PER_REAL_DAY = 3;
 const PLOT_COUNT = 9;
@@ -366,7 +366,7 @@ async function processFarm(supabase = getSupabase(), now = new Date(), options =
     const saved = await saveFarmState(supabase, run, state, event, event ? 'luze' : 'system');
     currentRun = saved.run || run;
   }
-  const events = await listFarmEvents(supabase, currentRun.id, 16);
+  const events = options.includeEvents === false ? [] : await listFarmEvents(supabase, currentRun.id, 16);
   return { ok: true, farm: normalizeFarmState(currentRun.state, now), run_id: currentRun.id, events };
 }
 
@@ -384,7 +384,7 @@ async function scheduledFarmTick() {
   if (schedulerBusy) return;
   schedulerBusy = true;
   try {
-    await processFarm(getSupabase(), new Date(), { allowAgent: true });
+    await processFarm(getSupabase(), new Date(), { allowAgent: true, includeEvents: false });
   } catch (error) {
     console.warn('[toybox:farm:scheduler]', error.message || error);
   } finally {
