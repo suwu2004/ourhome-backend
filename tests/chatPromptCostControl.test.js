@@ -7,9 +7,13 @@ const root = path.resolve(__dirname, '..');
 const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const ledger = fs.readFileSync(path.join(root, 'contextLedgerPatch.js'), 'utf8');
 
-test('所有主 Chat 生成路径都使用意图工具路由', () => {
-  const matches = server.match(/selectChatTools\(\[\.\.\.ACTION_TOOLS, \.\.\.dynamic\.tools\], recentHistory\)/g) || [];
-  assert.equal(matches.length, 3);
+test('所有主 Chat 生成路径都用最新用户消息进行 MCP 发现和工具路由', () => {
+  const contexts = server.match(/const routingContext = \[\.\.\.recentHistory, \{ role: 'user', content:/g) || [];
+  const discovery = server.match(/buildDynamicTools\(\{ routingContext \}\)/g) || [];
+  const selection = server.match(/selectChatTools\(\[\.\.\.ACTION_TOOLS, \.\.\.dynamic\.tools\], routingContext\)/g) || [];
+  assert.equal(contexts.length, 3);
+  assert.equal(discovery.length, 3);
+  assert.equal(selection.length, 3);
   assert.doesNotMatch(server, /const toolsParam = \[\.\.\.ACTION_TOOLS, \.\.\.dynamic\.tools\]/);
 });
 
