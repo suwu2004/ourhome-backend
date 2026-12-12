@@ -44,6 +44,7 @@ require('./theaterMessagePagingPatch');
 require('./theaterBranchActionsPatch');
 require('./toyboxRoutePatch');
 require('./toyboxSocialRoutePatch');
+require('./toyboxFarmPatch');
 require('./toyboxDrawingPersistencePatch');
 require('./drawingRoutePatch');
 require('./luzePrivateRoomPatch');
