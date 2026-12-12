@@ -1,6 +1,6 @@
 'use strict';
 
-const VALID_GAMES = new Set(['harmony', 'drawing', 'secret', 'gomoku']);
+const VALID_GAMES = new Set(['harmony', 'drawing', 'secret', 'gomoku', 'farm']);
 const VALID_STATUS = new Set(['invited', 'active', 'completed', 'abandoned']);
 const VALID_ACTORS = new Set(['user', 'luze', 'system']);
 
@@ -23,6 +23,7 @@ function gameLabel(game) {
   if (game === 'drawing') return '你画我猜';
   if (game === 'secret') return '暗号猜猜';
   if (game === 'gomoku') return '五子棋';
+  if (game === 'farm') return '陆泽的小农场';
   return '小游戏';
 }
 
@@ -31,6 +32,7 @@ function runTitle(game, state = {}) {
   if (game === 'drawing') return compactLine(state.prompt, 80) || '一局你画我猜';
   if (game === 'secret') return state.category ? `暗号 · ${compactLine(state.category, 30)}` : '一局暗号猜猜';
   if (game === 'gomoku') return state.luze_color === 'black' ? '五子棋 · 陆泽执黑' : '五子棋';
+  if (game === 'farm') return '陆泽的小农场';
   return gameLabel(game);
 }
 
