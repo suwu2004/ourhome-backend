@@ -461,4 +461,5 @@ module.exports = {
   chooseNextSeed, makeAction, applyAgentTurn, applyUserAction,
   fetchActiveFarm, ensureActiveFarm, appendFarmEvent, listFarmEvents,
   saveFarmState, processFarm, performUserAction, registerFarmRoutes, startFarmScheduler,
+  wrapHeartbeatHandler, installHeartbeatHook,
 };
