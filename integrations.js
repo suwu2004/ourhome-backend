@@ -165,7 +165,8 @@ function createIntegrationManager(runtimeConfig) {
 
   async function callMcpTool(connection, toolName, input) {
     const discovered = await listMcpTools(connection);
-    if (!discovered.some(tool => tool.name === toolName)) {
+    const tool = discovered.find(item => item.name === toolName);
+    if (!tool || !canCallGameMcpTool(connection, tool)) {
       throw new Error('这个 MCP 操作未被 OurHome 授权');
     }
     await ensureMcpInitialized(connection);
