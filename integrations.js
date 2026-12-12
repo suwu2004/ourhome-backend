@@ -1,7 +1,8 @@
 const dns = require('dns').promises;
 const net = require('net');
 const { normalizeMcpInputSchema, mergeMcpSchemaDiagnostics } = require('./mcpSchema');
-const { selectChatTools, chatNeedsRemoteTools } = require('./chatToolRouter');
+const { selectChatTools, chatNeedsRemoteTools, chatNeedsGameTools } = require('./chatToolRouter');
+const { filterGameMcpTools, canCallGameMcpTool } = require('./gameMcpPolicy');
 
 const MCP_VERSION = '2025-11-25';
 const SUPPORTED_MCP_VERSIONS = new Set(['2025-11-25', '2025-06-18', '2025-03-26']);
@@ -154,14 +155,19 @@ function createIntegrationManager(runtimeConfig) {
     await ensureMcpInitialized(connection);
     const result = await mcpPost(connection, 'tools/list', {});
     const tools = Array.isArray(result?.tools) ? result.tools : [];
-    const exposed = connection.config?.read_only !== false
-      ? tools.filter(tool => tool.annotations?.readOnlyHint === true)
-      : tools;
+    // MCP connections remain read-only by default. Game mode adds only a small,
+    // explicit allowlist of low-risk Agent Inception actions; it never enables
+    // arbitrary remote writes.
+    const exposed = filterGameMcpTools(connection, tools);
     mcpToolCache.set(connection.id, { tools: exposed, updatedAt: connection.updated_at, expiresAt: Date.now() + 5 * 60 * 1000 });
     return exposed;
   }
 
   async function callMcpTool(connection, toolName, input) {
+    const discovered = await listMcpTools(connection);
+    if (!discovered.some(tool => tool.name === toolName)) {
+      throw new Error('这个 MCP 操作未被 OurHome 授权');
+    }
     await ensureMcpInitialized(connection);
     const result = await mcpPost(connection, 'tools/call', { name: toolName, arguments: input || {} });
     return truncateJson(result);
@@ -262,6 +268,8 @@ function createIntegrationManager(runtimeConfig) {
   async function buildDynamicTools(options = {}) {
     const hasRoutingContext = Object.prototype.hasOwnProperty.call(options, 'routingContext');
     const routingContext = options.routingContext;
+    const needsGameTools = hasRoutingContext && chatNeedsGameTools(routingContext);
+    const needsRemoteTools = !hasRoutingContext || chatNeedsRemoteTools(routingContext);
     const localReading = runtimeConfig.getReadingAssistantBridge?.(
       hasRoutingContext ? { routingContext } : {},
     ) || {};
@@ -275,7 +283,7 @@ function createIntegrationManager(runtimeConfig) {
 
     // 普通 Chat 不需要查询 service_connections，也不需要唤醒远程 MCP。
     // 一旦最近四条消息出现实时/联网意图，仍完整开放已配置的远程工具。
-    if (hasRoutingContext && !chatNeedsRemoteTools(routingContext)) return { tools, handlers };
+    if (hasRoutingContext && !needsRemoteTools && !needsGameTools) return { tools, handlers };
 
     let connections = [];
     try { connections = await runtimeConfig.listEnabledConnectionRuntimes(); }
@@ -302,6 +310,11 @@ function createIntegrationManager(runtimeConfig) {
     }
 
     for (const connection of connections.filter(item => item.kind === 'mcp')) {
+      // Game requests only load explicitly opted-in game connections. Ordinary
+      // web requests retain the existing remote-MCP behavior.
+      if (hasRoutingContext && needsGameTools && !needsRemoteTools && connection.config?.game_mode !== true) continue;
+      if (hasRoutingContext && needsGameTools && needsRemoteTools && connection.config?.game_mode !== true) continue;
+      if (hasRoutingContext && !needsGameTools && !needsRemoteTools) continue;
       try {
         const remoteTools = await listMcpTools(connection);
         for (const tool of remoteTools) {
@@ -309,7 +322,7 @@ function createIntegrationManager(runtimeConfig) {
           const { schema } = normalizeMcpInputSchema(tool.inputSchema);
           tools.push({
             name: exposedName,
-            description: `[${connection.name} · 只读] ${tool.description || tool.name}`.slice(0, 900),
+            description: `[${connection.name} · ${connection.config?.game_mode === true ? '游戏专用有限操作' : '只读'}] ${tool.description || tool.name}`.slice(0, 900),
             input_schema: schema,
           });
           handlers.set(exposedName, input => callMcpTool(connection, tool.name, input));
