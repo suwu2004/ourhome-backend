@@ -2,7 +2,7 @@ const dns = require('dns').promises;
 const net = require('net');
 const { normalizeMcpInputSchema, mergeMcpSchemaDiagnostics } = require('./mcpSchema');
 const { selectChatTools, chatNeedsRemoteTools, chatNeedsGameTools } = require('./chatToolRouter');
-const { filterGameMcpTools, canCallGameMcpTool } = require('./gameMcpPolicy');
+const { filterGameMcpTools, canCallGameMcpTool, isSupportedGameEndpoint } = require('./gameMcpPolicy');
 
 const MCP_VERSION = '2025-11-25';
 const SUPPORTED_MCP_VERSIONS = new Set(['2025-11-25', '2025-06-18', '2025-03-26']);
@@ -356,9 +356,12 @@ function createIntegrationManager(runtimeConfig) {
         };
       });
       const schemaDiagnostics = mergeMcpSchemaDiagnostics(normalized.map(tool => tool.diagnostics));
+      const writeToolCount = tools.filter(tool => !tool.annotations?.readOnlyHint).length;
       return {
         ok: true,
         tool_count: tools.length,
+        write_tool_count: writeToolCount,
+        game_mode: connection.config?.game_mode === true && isSupportedGameEndpoint(connection),
         schema_repairs: schemaDiagnostics.repairs,
         schema_diagnostics: schemaDiagnostics,
         tools: normalized.map(({ diagnostics, ...tool }) => tool),
