@@ -7,7 +7,7 @@ const originalListen = express.application.listen;
 const FARM_GAME = 'farm';
 const FARM_DAY_MS = 8 * 60 * 60 * 1000;
 const AUTONOMY_INTERVAL_MS = 4 * 60 * 60 * 1000;
-const SCHEDULER_INTERVAL_MS = 60 * 60 * 1000;
+const SCHEDULER_INTERVAL_MS = 0; // Uses the existing Supabase heartbeat; no second timer or paid cron.
 const MAX_CATCHUP_DAYS = 180;
 const MAX_ACTIONS_PER_REAL_DAY = 3;
 const PLOT_COUNT = 9;
@@ -22,9 +22,8 @@ const WEATHER = ['sunny', 'cloudy', 'sunny', 'rainy', 'sunny', 'cloudy', 'sunny'
 
 let registered = false;
 let supabaseClient = null;
-let scheduler = null;
-let schedulerBootTimer = null;
 let schedulerBusy = false;
+let heartbeatHookInstalled = false;
 
 function getSupabase() {
   if (supabaseClient) return supabaseClient;
@@ -393,12 +392,42 @@ async function scheduledFarmTick() {
 }
 
 function startFarmScheduler() {
-  if (scheduler) return;
-  scheduler = setInterval(scheduledFarmTick, SCHEDULER_INTERVAL_MS);
-  if (typeof scheduler.unref === 'function') scheduler.unref();
-  schedulerBootTimer = setTimeout(scheduledFarmTick, 20_000);
-  if (typeof schedulerBootTimer.unref === 'function') schedulerBootTimer.unref();
+  // Render Free sleeps between requests. The existing Supabase pg_cron heartbeat
+  // already wakes it every 15 minutes, so the farm piggybacks that request.
+  // Do not add a second interval or a separately billed Render Cron service.
 }
+
+function wrapHeartbeatHandler(handler, tick = scheduledFarmTick) {
+  if (typeof handler !== 'function') return handler;
+  return function farmHeartbeatWrappedHandler(req, res, next) {
+    if (res && typeof res.once === 'function') {
+      let fired = false;
+      res.once('finish', () => {
+        if (fired) return;
+        fired = true;
+        Promise.resolve().then(tick).catch(error => {
+          console.warn('[toybox:farm:heartbeat]', error.message || error);
+        });
+      });
+    }
+    return handler.call(this, req, res, next);
+  };
+}
+
+function installHeartbeatHook() {
+  if (heartbeatHookInstalled) return;
+  heartbeatHookInstalled = true;
+  const originalPost = express.application.post;
+  express.application.post = function toyboxFarmHeartbeatPost(path, ...handlers) {
+    if (path === '/automation/heartbeat' && handlers.length) {
+      const last = handlers.length - 1;
+      handlers[last] = wrapHeartbeatHandler(handlers[last]);
+    }
+    return originalPost.call(this, path, ...handlers);
+  };
+}
+
+installHeartbeatHook();
 
 function registerFarmRoutes(app) {
   if (registered) return;
@@ -432,4 +461,5 @@ module.exports = {
   chooseNextSeed, makeAction, applyAgentTurn, applyUserAction,
   fetchActiveFarm, ensureActiveFarm, appendFarmEvent, listFarmEvents,
   saveFarmState, processFarm, performUserAction, registerFarmRoutes, startFarmScheduler,
+  wrapHeartbeatHandler, installHeartbeatHook,
 };

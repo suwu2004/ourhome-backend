@@ -84,3 +84,27 @@ test('autonomous turns are capped per Shanghai calendar day', () => {
   }
   assert.equal(actions, farm.MAX_ACTIONS_PER_REAL_DAY);
 });
+
+
+test('existing automation heartbeat schedules farm work after the response finishes', async () => {
+  let finishHandler = null;
+  let tickCount = 0;
+  let handlerCalled = false;
+  const response = {
+    once(event, callback) {
+      assert.equal(event, 'finish');
+      finishHandler = callback;
+    },
+  };
+  const wrapped = farm.wrapHeartbeatHandler(() => {
+    handlerCalled = true;
+    return 'heartbeat-ok';
+  }, async () => { tickCount += 1; });
+
+  assert.equal(wrapped({}, response), 'heartbeat-ok');
+  assert.equal(handlerCalled, true);
+  assert.equal(tickCount, 0);
+  finishHandler();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(tickCount, 1);
+});
