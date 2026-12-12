@@ -4084,8 +4084,11 @@ async function generateReplyForHistory({ settings, model, historyMessages, lates
   const firstMaxTokens = shouldThink
     ? Math.max(maxReplyTokens + thinkingBudget, 2000)
     : Math.max(maxReplyTokens, 500);
-  const dynamic = await integrationManager.buildDynamicTools({ routingContext: recentHistory });
-  const toolsParam = selectChatTools([...ACTION_TOOLS, ...dynamic.tools], recentHistory);
+  // Route tools using the current user turn explicitly. History loaders may omit
+  // the just-submitted turn while persistence/summary work is still in flight.
+  const routingContext = [...recentHistory, { role: 'user', content: latestUserMessage || '' }];
+  const dynamic = await integrationManager.buildDynamicTools({ routingContext });
+  const toolsParam = selectChatTools([...ACTION_TOOLS, ...dynamic.tools], routingContext);
   const visual = await prepareVisualMessages(settings, modelName, messages);
 
   const { result, totalInputTokens, totalOutputTokens, actionsPerformed, thinkingText } = await runToolLoop({
@@ -6594,8 +6597,11 @@ app.post('/chat', async (req, res) => {
       : Math.max(maxReplyTokens, 500);
 
     // 所有模型都先尝试原生工具；中转站不兼容时由 runToolLoop 自动切到受控文字协议。
-    const dynamic = await integrationManager.buildDynamicTools({ routingContext: recentHistory });
-    const toolsParam = selectChatTools([...ACTION_TOOLS, ...dynamic.tools], recentHistory);
+    // Include the just-submitted message even if the history query has not
+    // returned it yet; tool discovery and final tool selection must share context.
+    const routingContext = [...recentHistory, { role: 'user', content: latestUserMessage }];
+    const dynamic = await integrationManager.buildDynamicTools({ routingContext });
+    const toolsParam = selectChatTools([...ACTION_TOOLS, ...dynamic.tools], routingContext);
     const visual = await prepareVisualMessages(settings, modelName, messages);
 
     const { result, totalInputTokens, totalOutputTokens, actionsPerformed, thinkingText } = await runToolLoop({
@@ -6706,8 +6712,11 @@ app.post('/chat/regenerate', async (req, res) => {
     const { shouldThink, thinkingParam, promptAddition } = await resolveThinkingParam({ settings, modelName: modelNameRegen, gemini: geminiRegen, thinkingBuiltIn: thinkingBuiltInRegen, userMessage: lastUserMsg?.content || '' });
     const minReplyChars = normalizeMinReplyChars(settings?.min_reply_chars, DEFAULT_CHAT_MIN_REPLY_CHARS);
     const finalSystemPrompt = fullSystemPrompt + buildAdaptiveReplyInstruction(minReplyChars, 'chat') + (promptAddition || '');
-    const dynamic = await integrationManager.buildDynamicTools({ routingContext: recentHistory });
-    const toolsParam = selectChatTools([...ACTION_TOOLS, ...dynamic.tools], recentHistory);
+    // Re-generation routes from the original user turn, not only the truncated
+    // history window, so explicit game requests keep their MCP tools available.
+    const routingContext = [...recentHistory, { role: 'user', content: lastUserMsg?.content || '' }];
+    const dynamic = await integrationManager.buildDynamicTools({ routingContext });
+    const toolsParam = selectChatTools([...ACTION_TOOLS, ...dynamic.tools], routingContext);
     const visual = await prepareVisualMessages(settings, modelNameRegen, messages);
     const { result, totalInputTokens, totalOutputTokens, actionsPerformed, thinkingText: loopThinkingText } = await runToolLoop({
       settings,
