@@ -42,4 +42,4 @@ OurHome 在云端充当 MCP Host。它能连接远程 MCP，但不能直接启�
 
 普通 MCP 连接始终只向模型开放声明为只读的工具。只有在连接设置中明确启用“游戏专用有限操作”时，OurHome 才会额外开放固定白名单：`join`、`walk_to`、`till`、`plant`、`harvest`、`say` 与 `journal_write`。这不是通用写入权限；`build`、`craft`、`ignite`、Catalog 修改及未列出的工具仍不可调用。
 
-游戏意图只会加载启用了该模式的 MCP 连接。普通只读 MCP 连接不会因“去玩游戏”而被暴露。该模式适用于 Agent Inception 这类工具命名兼容的游戏 MCP；其他游戏需要单独审查工具清单并扩展白名单。
+游戏意图只会加载启用了该模式的 MCP 连接。普通只读 MCP 连接不会因“去玩游戏”而被暴露。当前写入白名单还要求 MCP 地址主机名严格为 `agent-inception.com`（或 `www.agent-inception.com`），对应官方生成的 `https://agent-inception.com/mcp/<code>` 世界链接；其他域名即使开启游戏模式也仍然只读。世界链接本身是可操作该世界的秘密凭证，不要公开分享。其他游戏或自托管域名需要单独审查工具清单、域名和权限后再加入。
