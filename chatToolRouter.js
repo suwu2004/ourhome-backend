@@ -44,6 +44,7 @@ const DRAWING_READ_RE = /画室|小画册|刚才.{0,8}画|最近.{0,8}画|画过
 const DRAWING_RE = /画室|小画册|画画|画一张|画一下|给我画|帮我画|替我画|生成(?:一张|个)?(?:图|图片|画)|生图|可以画|画吧|去画|刚才.{0,8}画|最近.{0,8}画|画过什么|画过的|(?:删|删除|扔掉|丢掉).{0,12}(?:画|图|图片)/iu;
 const PRIVATE_ROOM_RE = /陆泽的房间|私人房间|学习笔记|奇思妙想|足迹|敲门/iu;
 const WEB_RE = /联网|上网|网上|互联网|全网|最新|新闻|天气|价格|汇率|现在谁|官网|实时|核实(?:一下)?(?:消息|资料|说法|新闻)/iu;
+const GAME_RE = /(?:去|进|进入|打开|玩|玩一会儿|继续玩).{0,10}(?:游戏|小岛|岛上)|(?:游戏|小岛|岛上).{0,10}(?:玩|看看|探索|种田)|Agent Inception|游戏世界/iu;
 const LOCAL_DATA_RE = /聊天记录|记忆|日记|心情日历|悄悄话|时光信差|收藏|相册|金库|便签|一起听|共读|书架|批注|玩具熊|画室|小画册|陆泽的房间|邮箱|邮件/iu;
 
 function addNames(target, names) {
@@ -64,6 +65,10 @@ function chatNeedsRemoteTools(routingContext) {
   const text = normalizeRoutingText(routingContext);
   const genericSearch = /搜索(?:一下)?|查(?:一下|查看|找找)|帮我查/iu.test(text);
   return WEB_RE.test(text) || (genericSearch && !LOCAL_DATA_RE.test(text));
+}
+
+function chatNeedsGameTools(routingContext) {
+  return GAME_RE.test(normalizeRoutingText(routingContext));
 }
 
 function chatLocalToolNeeds(routingContext) {
@@ -128,6 +133,11 @@ function selectChatTools(tools, routingContext) {
       const name = String(tool?.name || '');
       if (name === 'web_search' || name.startsWith('mcp_')) selected.add(name);
     }
+  } else if (chatNeedsGameTools(text)) {
+    for (const tool of tools) {
+      const name = String(tool?.name || '');
+      if (name.startsWith('mcp_')) selected.add(name);
+    }
   }
 
   return tools.filter(tool => selected.has(tool?.name));
@@ -157,6 +167,7 @@ module.exports = {
   DRAWING_READ_RE,
   normalizeRoutingText,
   chatNeedsRemoteTools,
+  chatNeedsGameTools,
   chatLocalToolNeeds,
   selectChatTools,
   textBigrams,
