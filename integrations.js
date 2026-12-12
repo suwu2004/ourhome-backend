@@ -290,7 +290,9 @@ function createIntegrationManager(runtimeConfig) {
     try { connections = await runtimeConfig.listEnabledConnectionRuntimes(); }
     catch (error) { console.error('读取联网配置失败:', error.message); }
 
-    const web = connections.find(connection => connection.kind === 'web_search' && connection.secret);
+    const web = needsRemoteTools
+      ? connections.find(connection => connection.kind === 'web_search' && connection.secret)
+      : null;
     if (web) {
       const webTool = {
         name: 'web_search',
