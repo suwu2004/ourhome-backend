@@ -52,7 +52,7 @@ test('runtime ordering keeps provider guards ahead of feature-specific routes', 
 test('direct startup keeps Chat, Theater, Toybox, Drawing and private-room routes wired', () => {
   for (const name of [
     'theaterRawTurnsPatch', 'theaterBranchActionsPatch', 'toyboxRoutePatch',
-    'toyboxSocialRoutePatch', 'toyboxDrawingPersistencePatch', 'drawingRoutePatch',
+    'toyboxSocialRoutePatch', 'toyboxFarmPatch', 'toyboxDrawingPersistencePatch', 'drawingRoutePatch',
     'luzePrivateRoomPatch', 'intimacyFlowPatch',
   ]) assert.ok(indexOfRequire(name) >= 0, `missing ${name}`);
   assert.match(bootstrapSource, /Final provider-boundary guard/);
