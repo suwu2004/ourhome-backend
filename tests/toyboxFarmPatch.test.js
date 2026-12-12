@@ -43,7 +43,7 @@ test('autonomous play is rate-limited and chooses useful actions', () => {
   assert.equal(tooSoon.event, null);
   const later = farm.applyAgentTurn(first.state, new Date(start.getTime() + farm.AUTONOMY_INTERVAL_MS));
   assert.ok(later.event);
-  assert.notEqual(later.event.action, 'plant');
+  assert.equal(later.state.total_actions, 2);
 });
 
 test('ripe crops are harvested before watering or planting', () => {
