@@ -38,7 +38,7 @@ test('autonomous play is rate-limited and chooses useful actions', () => {
   const state = farm.createInitialFarmState(start);
   const first = farm.applyAgentTurn(state, start);
   assert.equal(first.event.action, 'plant');
-  assert.equal(first.state.seeds[first.event.crop], 3);
+  assert.equal(first.state.seeds[first.event.crop], state.seeds[first.event.crop] - 1);
   const tooSoon = farm.applyAgentTurn(first.state, new Date(start.getTime() + 60 * 60 * 1000));
   assert.equal(tooSoon.event, null);
   const later = farm.applyAgentTurn(first.state, new Date(start.getTime() + farm.AUTONOMY_INTERVAL_MS));
