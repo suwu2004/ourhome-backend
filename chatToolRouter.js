@@ -128,10 +128,15 @@ function selectChatTools(tools, routingContext) {
   }
   if (DRAWING_READ_RE.test(text)) selected.add('read_drawing_room');
   if (PRIVATE_ROOM_RE.test(text)) selected.add('read_luze_private_room');
-  if (chatNeedsRemoteTools(text) || chatNeedsGameTools(text)) {
+  if (chatNeedsRemoteTools(text)) {
     for (const tool of tools) {
       const name = String(tool?.name || '');
       if (name === 'web_search' || name.startsWith('mcp_')) selected.add(name);
+    }
+  } else if (chatNeedsGameTools(text)) {
+    for (const tool of tools) {
+      const name = String(tool?.name || '');
+      if (name.startsWith('mcp_')) selected.add(name);
     }
   }
 
