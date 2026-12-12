@@ -5139,7 +5139,7 @@ app.post('/connections', async (req, res) => {
     const safeUrl = kind === 'web_search' ? WEB_SEARCH_PROVIDERS[provider].endpoint : await validateRemoteUrl(url.trim());
     if (kind === 'web_search' && !secret?.trim()) return res.status(400).json({ error: `第一次保存 ${WEB_SEARCH_PROVIDERS[provider].label} 时需要填写密钥` });
     const safeConfig = kind === 'mcp'
-      ? { ...(config || {}), read_only: true }
+      ? { ...(config || {}), read_only: true, game_mode: config?.game_mode === true }
       : normalizeWebSearchConfig(provider, config);
     const connection = await runtimeConfig.saveConnection({ kind, name: name.trim(), url: safeUrl, secret: secret?.trim() || null, enabled: enabled !== false, config: safeConfig });
     res.json(connection);
@@ -5168,7 +5168,7 @@ app.patch('/connections/:id', async (req, res) => {
       secret: req.body.secret?.trim() || null,
       enabled: req.body.enabled ?? existing.enabled,
       config: kind === 'mcp'
-        ? { ...requestedConfig, read_only: true }
+        ? { ...requestedConfig, read_only: true, game_mode: requestedConfig?.game_mode === true }
         : normalizeWebSearchConfig(provider, requestedConfig),
     });
     res.json(connection);
