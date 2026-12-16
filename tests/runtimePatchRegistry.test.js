@@ -27,7 +27,7 @@ test('runtime registry exactly mirrors bootstrap imports without changing their 
 
 test('all production entry points preserve the canonical bootstrap', () => {
   assert.equal(packageJson.scripts.start, 'node -r ./runtimeBootstrap server.js');
-  assert.match(serverSource, /^\/\/ Load the canonical runtime patch chain[^\n]*\nrequire\('\.\/runtimeBootstrap'\);/);
+  assert.match(serverSource, /^\/\/ Load the canonical runtime patch chain[^\n]*\n\/\/ npm start preloads[^\n]*\nrequire\('\.\/runtimeBootstrap'\);/);
   assert.match(runtimeConfigSource, /^require\('\.\/runtimeBootstrap'\);/);
 });
 
