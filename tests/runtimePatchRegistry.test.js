@@ -14,6 +14,7 @@ const bootstrapSource = fs.readFileSync(path.join(repoRoot, 'runtimeBootstrap.js
 const serverSource = fs.readFileSync(path.join(repoRoot, 'server.js'), 'utf8');
 const runtimeConfigSource = fs.readFileSync(path.join(repoRoot, 'runtimeConfig.js'), 'utf8');
 const packageJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+const sourceCheckRunner = fs.readFileSync(path.join(repoRoot, 'scripts/check-source.mjs'), 'utf8');
 
 function relativeRequires(source) {
   return [...source.matchAll(/require\(['"]\.\/([^'"]+)['"]\)/g)].map(match => match[1]);
@@ -29,6 +30,10 @@ test('all production entry points preserve the canonical bootstrap', () => {
   assert.equal(packageJson.scripts.start, 'node -r ./runtimeBootstrap server.js');
   assert.match(serverSource, /^\/\/ Load the canonical runtime patch chain[^\n]*\n\/\/ npm start preloads[^\n]*\nrequire\('\.\/runtimeBootstrap'\);/);
   assert.match(runtimeConfigSource, /^require\('\.\/runtimeBootstrap'\);/);
+});
+
+test('syntax-check child processes do not inherit runtime preloads', () => {
+  assert.match(sourceCheckRunner, /NODE_OPTIONS:\s*''/);
 });
 
 test('server-entry side effects are explicitly inventoried after the bootstrap', () => {
