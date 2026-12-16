@@ -117,6 +117,13 @@ app.use(cors());
 app.post('/agentmail/webhook', express.raw({ type: 'application/json', limit: '1mb' }), handleAgentMailWebhook);
 app.use(express.json());
 
+// Public, side-effect-free probe for the Android network diagnostics panel.
+// Keep this before authentication middleware and return no configuration or secrets.
+app.get('/health', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, service: 'ourhome-backend', timestamp: new Date().toISOString() });
+});
+
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 // Keep uploaded chat images private at rest; translate stable database URLs into expiring signed URLs only in API responses.
 registerPrivateUploadCompatibility(app, { supabase, bucket: UPLOAD_BUCKET });
