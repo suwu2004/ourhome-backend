@@ -80,6 +80,93 @@ test('普通 Chat 不读取远程连接，实时意图才加载联网工具', as
   assert.ok(realtime.tools.some(tool => tool.name === 'web_search'));
 });
 
+test('ordinary web searches never load game-only MCP connections', async () => {
+  const previousFetch = global.fetch;
+  const connections = [
+    {
+      id: 'game-conn-1234',
+      kind: 'mcp',
+      name: 'Agent Inception',
+      url: 'https://1.1.1.1/game',
+      secret: '',
+      enabled: true,
+      config: { game_mode: true },
+      updated_at: '2026-12-01T00:00:00.000Z',
+    },
+    {
+      id: 'readonly-1234',
+      kind: 'mcp',
+      name: 'Read-only MCP',
+      url: 'https://8.8.8.8/readonly',
+      secret: '',
+      enabled: true,
+      config: { read_only: true },
+      updated_at: '2026-12-01T00:00:00.000Z',
+    },
+    {
+      id: 'web-search-1234',
+      kind: 'web_search',
+      name: 'Search',
+      url: 'https://search.example.test',
+      secret: 'saved-secret',
+      enabled: true,
+      config: { provider: 'tavily' },
+      updated_at: '2026-12-01T00:00:00.000Z',
+    },
+  ];
+
+  global.fetch = async (url, options) => {
+    const request = JSON.parse(options.body);
+    if (request.method === 'notifications/initialized') {
+      return { ok: true, status: 202, headers: { get: () => null }, text: async () => '' };
+    }
+    let result;
+    if (request.method === 'initialize') {
+      result = { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'test', version: '1' } };
+    } else if (request.method === 'tools/list') {
+      result = String(url).endsWith('/game')
+        ? { tools: [
+          { name: 'look', annotations: { readOnlyHint: true } },
+          { name: 'plant', annotations: {} },
+        ] }
+        : { tools: [{ name: 'read_status', annotations: { readOnlyHint: true } }] };
+    } else {
+      throw new Error(`Unexpected MCP method: ${request.method}`);
+    }
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: async () => JSON.stringify({ jsonrpc: '2.0', id: request.id, result }),
+    };
+  };
+
+  try {
+    const manager = createIntegrationManager({
+      listEnabledConnectionRuntimes: async () => connections,
+    });
+
+    const webSearch = await manager.buildDynamicTools({
+      routingContext: [{ content: '查一下今天最新天气' }],
+    });
+    const webSearchNames = webSearch.tools.map(tool => tool.name);
+    assert.ok(webSearchNames.includes('web_search'));
+    assert.ok(webSearchNames.includes('mcp_readonly_read_status'));
+    assert.ok(!webSearchNames.some(name => name.startsWith('mcp_game_')));
+
+    const gameTask = await manager.buildDynamicTools({
+      routingContext: [{ content: '陆泽去 Agent Inception 游戏世界种田' }],
+    });
+    const gameNames = gameTask.tools.map(tool => tool.name);
+    assert.ok(gameNames.includes('mcp_gameco_look'));
+    assert.ok(gameNames.includes('mcp_gameco_plant'));
+    assert.ok(!gameNames.includes('mcp_readonly_read_status'));
+    assert.ok(!gameNames.includes('web_search'));
+  } finally {
+    global.fetch = previousFetch;
+  }
+});
+
 test('MCP 工具进入模型前会修复 Schema，并在连接测试中返回诊断', async () => {
   const previousFetch = global.fetch;
   const remoteTools = [{
