@@ -159,7 +159,7 @@ test('ordinary web searches never load game-only MCP connections', async () => {
     });
     const gameNames = gameTask.tools.map(tool => tool.name);
     assert.ok(gameNames.includes('mcp_gameconn_look'));
-    assert.ok(gameNames.includes('mcp_gameconn_plant'));
+    assert.ok(!gameNames.includes('mcp_gameconn_plant'), 'an unsupported endpoint must not expose game writes');
     assert.ok(!gameNames.includes('mcp_readonly_read_status'));
     assert.ok(!gameNames.includes('web_search'));
   } finally {
