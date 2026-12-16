@@ -315,6 +315,7 @@ function createIntegrationManager(runtimeConfig) {
     for (const connection of connections.filter(item => item.kind === 'mcp')) {
       // Game requests only load explicitly opted-in game connections. Ordinary
       // web requests retain the existing remote-MCP behavior.
+      if (hasRoutingContext && !needsGameTools && connection.config?.game_mode === true) continue;
       if (hasRoutingContext && needsGameTools && !needsRemoteTools && connection.config?.game_mode !== true) continue;
       if (hasRoutingContext && needsGameTools && needsRemoteTools && connection.config?.game_mode !== true) continue;
       if (hasRoutingContext && !needsGameTools && !needsRemoteTools) continue;
