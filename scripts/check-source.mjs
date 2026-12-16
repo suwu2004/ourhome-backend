@@ -138,6 +138,9 @@ for (const file of files) {
   const result = spawnSync(process.execPath, ['--check', file], {
     cwd: repoRoot,
     encoding: 'utf8',
+    // Syntax-only child processes must not inherit an app-level Node preload
+    // (for example NODE_OPTIONS=--require=./runtimeBootstrap).
+    env: { ...process.env, NODE_OPTIONS: '' },
   });
 
   if (result.error || result.status !== 0) {
