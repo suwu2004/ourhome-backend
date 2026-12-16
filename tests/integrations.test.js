@@ -84,7 +84,7 @@ test('ordinary web searches never load game-only MCP connections', async () => {
   const previousFetch = global.fetch;
   const connections = [
     {
-      id: 'game-conn-1234',
+      id: 'gameconn-1234',
       kind: 'mcp',
       name: 'Agent Inception',
       url: 'https://1.1.1.1/game',
@@ -152,7 +152,7 @@ test('ordinary web searches never load game-only MCP connections', async () => {
     const webSearchNames = webSearch.tools.map(tool => tool.name);
     assert.ok(webSearchNames.includes('web_search'));
     assert.ok(webSearchNames.includes('mcp_readonly_read_status'));
-    assert.ok(!webSearchNames.some(name => name.startsWith('mcp_game_')));
+    assert.ok(!webSearchNames.some(name => name.startsWith('mcp_gameconn_')));
 
     const gameTask = await manager.buildDynamicTools({
       routingContext: [{ content: '陆泽去 Agent Inception 游戏世界种田' }],
