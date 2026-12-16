@@ -158,8 +158,8 @@ test('ordinary web searches never load game-only MCP connections', async () => {
       routingContext: [{ content: '陆泽去 Agent Inception 游戏世界种田' }],
     });
     const gameNames = gameTask.tools.map(tool => tool.name);
-    assert.ok(gameNames.includes('mcp_gameco_look'));
-    assert.ok(gameNames.includes('mcp_gameco_plant'));
+    assert.ok(gameNames.includes('mcp_gameconn_look'));
+    assert.ok(gameNames.includes('mcp_gameconn_plant'));
     assert.ok(!gameNames.includes('mcp_readonly_read_status'));
     assert.ok(!gameNames.includes('web_search'));
   } finally {
