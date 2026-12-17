@@ -35,18 +35,31 @@ function patchBody(body) {
   return { ...body, system: patchSystem(body.system) };
 }
 
-if (typeof previousFetch === 'function') {
-  globalThis.fetch = async function theaterPromptAutonomyFetch(input, init = {}) {
-    if (typeof init.body !== 'string') return previousFetch(input, init);
+function createTheaterPromptAutonomyFetch(fetchImpl) {
+  if (typeof fetchImpl !== 'function') throw new TypeError('fetchImpl must be a function');
+
+  return async function theaterPromptAutonomyFetch(input, init = {}) {
+    if (typeof init.body !== 'string') return fetchImpl(input, init);
+
+    // Keep the guarded section limited to local JSON parsing and prompt
+    // preparation. An upstream timeout/AbortError must propagate, not trigger
+    // a second paid POST with the unmodified prompt.
+    let requestInit = init;
     try {
       const body = JSON.parse(init.body);
       const patched = patchBody(body);
-      return previousFetch(input, patched === body ? init : { ...init, body: JSON.stringify(patched) });
+      if (patched !== body) requestInit = { ...init, body: JSON.stringify(patched) };
     } catch (error) {
-      console.warn('[theater:prompt-autonomy] skipped:', error.message);
-      return previousFetch(input, init);
+      console.warn('[theater:prompt-autonomy] request preparation skipped:', error.message);
+      requestInit = init;
     }
+
+    return fetchImpl(input, requestInit);
   };
 }
 
-module.exports = { MARKER, AUTONOMY, isTheaterBody, patchSystem, patchBody };
+if (typeof previousFetch === 'function') {
+  globalThis.fetch = createTheaterPromptAutonomyFetch(previousFetch);
+}
+
+module.exports = { MARKER, AUTONOMY, isTheaterBody, patchSystem, patchBody, createTheaterPromptAutonomyFetch };
