@@ -10,7 +10,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'ut
 const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
 
 test('only win-release receives the semver 5.x security override', () => {
-  assert.deepEqual(manifest.overrides.win-release, { semver: '5.7.3' });
+  assert.deepEqual(manifest.overrides['win-release'], { semver: '5.7.3' });
   assert.equal(manifest.overrides.qs, '6.17.1');
   assert.equal(manifest.overrides['@xmldom/xmldom'], '0.8.15');
   assert.equal(manifest.overrides.semver, undefined);
