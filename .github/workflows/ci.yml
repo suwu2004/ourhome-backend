@@ -19,5 +19,33 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Report dependency audit findings
+        if: always()
+        run: |
+          npm audit --json > "$RUNNER_TEMP/ourhome-npm-audit.json" || true
+          node - "$RUNNER_TEMP/ourhome-npm-audit.json" <<'NODE'
+          const fs = require('node:fs');
+          let report = {};
+          try {
+            report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          } catch (error) {
+            console.log(`npm audit report unavailable: ${error.message}`);
+            process.exit(0);
+          }
+          const metadata = report.metadata?.vulnerabilities || {};
+          console.log('npm audit severity totals:', JSON.stringify(metadata));
+          for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              via: (item.via || []).map(entry => typeof entry === 'string'
+                ? entry
+                : { name: entry.name, title: entry.title, range: entry.range, url: entry.url }),
+              fixAvailable: item.fixAvailable,
+            }));
+          }
+          NODE
       - run: npm run check
       - run: npm test

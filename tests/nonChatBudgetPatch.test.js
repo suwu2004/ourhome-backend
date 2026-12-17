@@ -245,19 +245,47 @@ test('the final failed low-cost route is also reported for cooldown', async () =
   assert.equal(events[0].model, 'gemini-3.8-flash');
 });
 
-test('the final network failure is reported for cooldown before it is rethrown', async () => {
+test('transport failures stop immediately without trying another budget model or cooling down the first', async () => {
+  const attempted = [];
   const events = [];
+  const abort = new Error('This operation was aborted');
+  abort.name = 'AbortError';
+
   await assert.rejects(
     requestWithModelFallback(
-      ['gemini-3.8-flash'],
-      async () => { throw new Error('upstream timeout'); },
+      ['[C]gemini-3.8-flash', '[D]gemini-3.8-flash', '[抗截断A]gemini-3.8-flash'],
+      async model => {
+        attempted.push(model);
+        throw abort;
+      },
       { onRetry: event => events.push(event) },
     ),
-    /upstream timeout/,
+    error => error === abort,
   );
-  assert.equal(events.length, 1);
-  assert.equal(events[0].nextModel, null);
-  assert.equal(events[0].reason, 'upstream timeout');
+
+  assert.deepEqual(attempted, ['[C]gemini-3.8-flash']);
+  assert.equal(events.length, 0);
+});
+
+test('fetch-level connection failures stop immediately instead of cycling through the model catalog', async () => {
+  const attempted = [];
+  const events = [];
+  const failure = new TypeError('fetch failed');
+
+  await assert.rejects(
+    requestWithModelFallback(
+      ['gemini-3.8-flash', 'gemini-3.6-flash', 'hybrid-lite-v2'],
+      async model => {
+        attempted.push(model);
+        throw failure;
+      },
+      { onRetry: event => events.push(event) },
+    ),
+    error => error === failure,
+  );
+
+  assert.deepEqual(attempted, ['gemini-3.8-flash']);
+  assert.equal(events.length, 0);
 });
 
 test('model-list failure fallback cannot reintroduce a non-Flash selected model', () => {

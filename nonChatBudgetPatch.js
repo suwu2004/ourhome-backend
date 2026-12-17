@@ -232,11 +232,12 @@ async function requestWithModelFallback(models, request, {
     try {
       response = await request(model, index);
     } catch (error) {
-      if (typeof onRetry === 'function') {
-        await onRetry({ model, nextModel: candidates[index + 1] || null, error, reason: error?.message || 'network error', attempt: index + 1 });
-      }
-      if (index >= candidates.length - 1) throw error;
-      continue;
+      // A rejected fetch has no HTTP response proving that this model is
+      // unavailable. AbortError / fetch failed are transport-level failures;
+      // trying another model on the same endpoint cannot repair the transport
+      // and may reuse an already-aborted signal. Stop immediately without
+      // cooling down the model or issuing another paid provider request.
+      throw error;
     }
     const reason = await shouldRetry(response);
     if (reason && typeof onRetry === 'function') {
