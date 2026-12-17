@@ -85,16 +85,24 @@ function cacheProviderPayload(payload) {
   if (answer) remember(answer, thinking);
 }
 
-if (typeof previousFetch === 'function') {
-  globalThis.fetch = async function theaterThinkingFetch(input, init = {}) {
+function createTheaterThinkingFetch(fetchImpl) {
+  if (typeof fetchImpl !== 'function') throw new TypeError('fetchImpl must be a function');
+
+  return async function theaterThinkingFetch(input, init = {}) {
     const url = typeof input === 'string' || input instanceof URL ? String(input) : input?.url || '';
     if (typeof init?.body !== 'string') {
-      const response = await previousFetch(input, init);
+      const response = await fetchImpl(input, init);
       if (SUPABASE_LETTERS_RE.test(url) && (!init?.method || String(init.method).toUpperCase() === 'GET')) {
         response.clone().json().then(cacheLettersPayload).catch(() => {});
       }
       return response;
     }
+
+    // Only local parsing/body preparation is allowed to fall back to the
+    // original request. The upstream fetch must stay outside this catch:
+    // retrying after a provider timeout can duplicate a paid model call.
+    let requestInit = init;
+    let preparedBody = null;
     try {
       const body = JSON.parse(init.body);
       if (SUPABASE_LETTERS_RE.test(url) && isTheaterAssistantInsert(body)) {
@@ -102,22 +110,33 @@ if (typeof previousFetch === 'function') {
         if (thinking) body.reasoning_content = thinking;
       }
       // Keep this hook in place for backward compatibility, but it is a no-op.
-      const prepared = isTheaterProviderBody(body) ? maybeEnableThinking(body) : body;
-      const response = await previousFetch(input, prepared === body ? init : { ...init, body: JSON.stringify(prepared) });
-      if (isTheaterProviderBody(prepared)) {
-        try {
-          const payload = await response.clone().json();
-          cacheProviderPayload(payload);
-        } catch {
-          // Some relays return non-JSON errors; the original response still flows through unchanged.
-        }
+      preparedBody = isTheaterProviderBody(body) ? maybeEnableThinking(body) : body;
+      if (preparedBody !== body) {
+        requestInit = { ...init, body: JSON.stringify(preparedBody) };
       }
-      return response;
     } catch (error) {
-      console.warn('[theater:thinking] skipped:', error.message);
-      return previousFetch(input, init);
+      console.warn('[theater:thinking] request preparation skipped:', error.message);
+      preparedBody = null;
+      requestInit = init;
     }
+
+    // Exactly one upstream attempt. Network errors and AbortErrors propagate to
+    // the caller; they must never be mistaken for local transformation failures.
+    const response = await fetchImpl(input, requestInit);
+    if (preparedBody && isTheaterProviderBody(preparedBody)) {
+      try {
+        const payload = await response.clone().json();
+        cacheProviderPayload(payload);
+      } catch {
+        // Non-JSON relay responses pass through unchanged.
+      }
+    }
+    return response;
   };
+}
+
+if (typeof previousFetch === 'function') {
+  globalThis.fetch = createTheaterThinkingFetch(previousFetch);
 }
 
 try {
@@ -129,4 +148,4 @@ try {
   console.warn('[theater:thinking] response hook unavailable:', error.message);
 }
 
-module.exports = { THEATER_RE, modelSupportsNativeThinking, maybeEnableThinking, remember, lookup, enrichResponseBody, cacheLettersPayload, cacheProviderPayload };
+module.exports = { THEATER_RE, modelSupportsNativeThinking, maybeEnableThinking, remember, lookup, enrichResponseBody, cacheLettersPayload, cacheProviderPayload, createTheaterThinkingFetch };
