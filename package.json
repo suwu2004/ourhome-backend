@@ -32,6 +32,9 @@
   },
   "overrides": {
     "qs": "6.17.1",
-    "@xmldom/xmldom": "0.8.15"
+    "@xmldom/xmldom": "0.8.15",
+    "win-release": {
+      "semver": "5.7.3"
+    }
   }
 }
