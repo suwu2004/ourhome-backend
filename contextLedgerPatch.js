@@ -90,6 +90,7 @@ async function resolveRouteContext(route, req) {
   return {
     route,
     sessionId,
+    request: req,
     resetMode: route === '/messages/:id/edit-and-regenerate'
       || route === '/messages/:id/rollback'
       || route === '/messages/:id/rollback/undo',
@@ -136,10 +137,10 @@ function installExpressContextBridge() {
   };
 }
 
-async function loadLedgerWindow(sessionId, settings) {
+async function loadLedgerWindow(sessionId, settings, request = null) {
   const candidates = await loadVisibleHistoryCandidates(supabase, sessionId, {
     maxRounds: settings.maxContextRounds,
-    columns: 'id,role,content,attachment_url,attachment_name,attachment_type,attachment_summary,created_at',
+    request,
   });
   const selectionOptions = {
     maxRounds: settings.maxContextRounds,
@@ -251,7 +252,7 @@ async function prepareLedger(ctx, url, init, body) {
   ctx.prepared = true;
 
   const settings = await loadLedgerSettings();
-  const { cutoffId } = await loadLedgerWindow(ctx.sessionId, settings);
+  const { cutoffId } = await loadLedgerWindow(ctx.sessionId, settings, ctx.request);
   if (!cutoffId) return body;
 
   let ledger = await readLedger(ctx.sessionId);

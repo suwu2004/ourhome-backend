@@ -25,6 +25,15 @@ function row(id, role = 'user', content = `消息 ${id}`) {
   return { id, role, content, attachment_name: null, attachment_type: null, attachment_summary: null };
 }
 
+
+test('Chat 主历史与上下文账本使用同一个 request-scoped 候选读取', () => {
+  const serverSource = fs.readFileSync(path.resolve(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(serverSource, /loadRecentVisibleHistory\(supabase, session_id, \{[\s\S]*?request: req/);
+  assert.match(patchSource, /request: req/);
+  assert.match(patchSource, /loadLedgerWindow\(ctx\.sessionId, settings, ctx\.request\)/);
+  assert.match(patchSource, /request,/);
+});
+
 test('只把最近上下文窗口之外的历史交给滚动账本', () => {
   const history = Array.from({ length: 120 }, (_, index) => row(index + 1));
   const overflow = overflowRows(history, 100);

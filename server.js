@@ -6585,6 +6585,7 @@ app.post('/chat', async (req, res) => {
     const recentHistory = await loadRecentVisibleHistory(supabase, session_id, {
       maxRounds: maxContextRounds,
       maxTokens: maxContextTokens,
+      request: req,
     });
     const messages = await buildApiMessages(recentHistory);
     const latestUserMessage = cleanMessage || `[发送了附件：${attachment_name || '文件'}]`;
