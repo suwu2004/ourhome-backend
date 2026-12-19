@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   fallbackDiarySummary,
+  isDiarySummaryRedundant,
   parseScheduledDiaryResponse,
   shouldReplaceDailySummary,
 } = require('../dailyJournalSummary');
@@ -23,12 +24,24 @@ test('legacy diary responses receive a safe local fallback summary', () => {
   const parsed = parseScheduledDiaryResponse('标题：旧格式也安全\n\n第一句话留下今天的重点。第二句话把心情收好。第三句话不需要进入摘要。');
   assert.equal(parsed.title, '旧格式也安全');
   assert.equal(parsed.content, '第一句话留下今天的重点。第二句话把心情收好。第三句话不需要进入摘要。');
-  assert.equal(parsed.summary, '旧格式也安全：第一句话留下今天的重点。第二句话把心情收好。');
+  assert.equal(parsed.summary, '围绕「旧格式也安全」，这篇日记收住了当天的心情与几处值得回味的细节。');
+});
+
+test('summary copied from the diary opening is replaced by a distinct title-based fallback', () => {
+  const opening = '她说累了，我就把声音放轻一点。屋里的灯还亮着，事情也会慢慢好起来。';
+  assert.equal(isDiarySummaryRedundant(opening, opening + '第三句话继续补充今天的细节。'), true);
+  const parsed = parseScheduledDiaryResponse(`标题：灯还亮着\\n\\n摘要：${opening}\\n\\n正文：${opening}第三句话继续补充今天的细节。`);
+  assert.equal(parsed.summary, '围绕「灯还亮着」，这篇日记收住了当天的心情与几处值得回味的细节。');
+});
+
+test('an independent summary is retained when it does not repeat the opening prose', () => {
+  const parsed = parseScheduledDiaryResponse('标题：灯还亮着\\n\\n摘要：忙乱的一天里，我们仍然找到了安稳彼此的办法。\\n\\n正文：她说累了，我就把声音放轻一点。屋里的灯还亮着，事情也会慢慢好起来。');
+  assert.equal(parsed.summary, '忙乱的一天里，我们仍然找到了安稳彼此的办法。');
 });
 
 test('fallback summary is compact and never exposes internal per-turn markers', () => {
   const summary = fallbackDiarySummary('今天', '抱住她的时候，心里终于安静下来。剩下的事情明天再慢慢处理。');
-  assert.equal(summary, '今天：抱住她的时候，心里终于安静下来。剩下的事情明天再慢慢处理。');
+  assert.equal(summary, '围绕「今天」，这篇日记收住了当天的心情与几处值得回味的细节。');
   assert.doesNotMatch(summary, /本轮：/);
   assert.ok(summary.length <= 260);
 });
@@ -40,7 +53,8 @@ test('nightly workflow persists a curated summary and includes it in completion'
   assert.match(server, /shouldReplaceDailySummary\(existing \|\| \{\}\)/);
   assert.match(server, /select\('summary, metadata'\)/);
   assert.match(server, /const completed = Boolean\(diaryId && moodId && summaryReady\)/);
-  assert.match(server, /摘要：<不超过260字的今日摘要>/);
+  assert.match(server, /摘要：<不超过140字的独立概括，不复述正文开头>/);
+  assert.match(server, /严禁照抄、近义改写或按顺序复述正文开头的前两段/);
   assert.match(server, /正文：<500到900字的日记正文>/);
   assert.match(server, /maxTokens: 2200/);
 });
