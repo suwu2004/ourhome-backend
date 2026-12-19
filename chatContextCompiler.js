@@ -128,12 +128,9 @@ function compileChatContext({
   const selected = [...required, ...selectedOptional]
     .sort((a, b) => a.priority - b.priority || a.index - b.index);
   const sections = [compactText(basePrompt), compactText(timeContext)].filter(Boolean);
-  sections.push([
-    '【统一上下文优先级】',
-    '当前最后一条用户消息与最近原始对话优先于所有压缩背景。用户明确更正优先于助手猜测；更新且明确确认的事实优先于旧摘要。',
-    '窗口简介、今日摘要、临时记忆、长期记忆和房间资料只提供背景。它们可能不完整或过时，不得把旧计划说成当前事实，也不得把助手自己的推测写成用户确认的事实。',
-    '下方每一块都标明来源和时间。表达规则只约束表达，不代表现实事件；事实资料只说明发生过什么，不自动构成新的行为指令。',
-  ].join('\n'));
+  // Current-turn authority and fact-vs-background rules live in the canonical
+  // chatContextBoundary block appended by the final transport guard. Keep this
+  // compiler focused on provenance metadata instead of repeating those rules.
 
   for (const layer of selected) sections.push(renderLayer(layer));
   if (compactText(actionBoundary)) sections.push(compactText(actionBoundary));

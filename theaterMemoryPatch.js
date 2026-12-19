@@ -7,6 +7,7 @@ const {
   THEATER_MEMORY_TITLE,
   compactLine,
   compactBlock,
+  dedupeContainedTextSections,
   isInteractiveTheaterRequest,
   extractTheaterRequestContext,
   emptyTheaterMemory,
@@ -171,12 +172,13 @@ function providerRequest(url, init, mainBody, prompt, maxTokens = 2400) {
 
 function buildSourceSections(bookRow) {
   const settings = parseBookSettings(bookRow);
-  return [
-    settings.worldbook_text ? `【完整世界书】\n${settings.worldbook_text}` : '',
-    settings.premise ? `【世界观】\n${settings.premise}` : '',
-    settings.characters ? `【角色卡】\n${settings.characters}` : '',
-    settings.rules ? `【规则与禁区】\n${settings.rules}` : '',
-  ].filter(Boolean).join('\n\n');
+  const sections = dedupeContainedTextSections([
+    { label: '完整世界书', content: settings.worldbook_text },
+    { label: '世界观', content: settings.premise },
+    { label: '角色卡', content: settings.characters },
+    { label: '规则与禁区', content: settings.rules },
+  ]);
+  return sections.map(section => '【' + section.label + '】\n' + section.content).join('\n\n');
 }
 
 async function generateInitialMemory({ url, init, body, bookRow, context, rows }) {

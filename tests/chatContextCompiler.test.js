@@ -36,7 +36,8 @@ test('higher-priority corrections are selected first and rendered after older su
 
   assert.ok(result.prompt.indexOf('【旧窗口简介｜') < result.prompt.indexOf('【今日摘要｜'));
   assert.ok(result.prompt.indexOf('【今日摘要｜') < result.prompt.indexOf('【最近纠正｜'));
-  assert.match(result.prompt, /用户明确更正优先于助手猜测/);
+  assert.match(result.prompt, /来源：messages/);
+  assert.doesNotMatch(result.prompt, /当前最后一条用户消息与最近原始对话优先/);
 });
 
 test('exact duplicate blocks are included once with the strongest source', () => {
