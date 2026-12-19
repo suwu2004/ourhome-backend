@@ -3383,24 +3383,10 @@ function queueMemoryJournalTurn(payload) {
   ) && action?.result?.ok);
   if (hasAgentMailAction) return;
 
-  const run = async (attempt = 1) => {
-    try {
-      await recordMemoryJournalTurn(payload);
-    } catch (error) {
-      const retryable = /(?:fetch failed|network|timeout|timed out|429|500|502|503|504|temporar|记忆日志写入部分失败)/i.test(String(error?.message || error));
-      if (attempt < 2 && retryable) {
-        console.warn('[memory:journal] transient failure; retrying once');
-        setTimeout(() => {
-          run(2).catch(retryError => console.error('记忆日志重试失败:', retryError.message));
-        }, 1200);
-        return;
-      }
-      console.error('记忆日志写入失败:', error.message);
-    }
-  };
-
   setImmediate(() => {
-    run().catch(error => console.error('记忆日志写入失败:', error.message));
+    recordMemoryJournalTurn(payload).catch(error => {
+      console.error('记忆日志写入失败:', error.message);
+    });
   });
 }
 
