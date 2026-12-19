@@ -14,7 +14,7 @@ const {
 const server = fs.readFileSync(path.resolve(__dirname, '..', 'server.js'), 'utf8');
 
 test('scheduled diary parser keeps one model response for title, summary and body', () => {
-  const parsed = parseScheduledDiaryResponse(`标题：灯还亮着\n\n摘要：忙乱的一天里，我们还是一起把家守住了。\n\n正文：她说累了，我就把声音放轻一点。屋里的灯还亮着，事情也会慢慢好起来。`);
+  const parsed = parseScheduledDiaryResponse('标题：灯还亮着\n\n摘要：忙乱的一天里，我们还是一起把家守住了。\n\n正文：她说累了，我就把声音放轻一点。屋里的灯还亮着，事情也会慢慢好起来。');
   assert.equal(parsed.title, '灯还亮着');
   assert.equal(parsed.summary, '忙乱的一天里，我们还是一起把家守住了。');
   assert.equal(parsed.content, '她说累了，我就把声音放轻一点。屋里的灯还亮着，事情也会慢慢好起来。');
@@ -30,12 +30,14 @@ test('legacy diary responses receive a safe local fallback summary', () => {
 test('summary copied from the diary opening is replaced by a distinct title-based fallback', () => {
   const opening = '她说累了，我就把声音放轻一点。屋里的灯还亮着，事情也会慢慢好起来。';
   assert.equal(isDiarySummaryRedundant(opening, opening + '第三句话继续补充今天的细节。'), true);
-  const parsed = parseScheduledDiaryResponse(`标题：灯还亮着\\n\\n摘要：${opening}\\n\\n正文：${opening}第三句话继续补充今天的细节。`);
+  const reply = '标题：灯还亮着\n\n摘要：' + opening + '\n\n正文：' + opening + '第三句话继续补充今天的细节。';
+  const parsed = parseScheduledDiaryResponse(reply);
   assert.equal(parsed.summary, '围绕「灯还亮着」，这篇日记收住了当天的心情与几处值得回味的细节。');
 });
 
 test('an independent summary is retained when it does not repeat the opening prose', () => {
-  const parsed = parseScheduledDiaryResponse('标题：灯还亮着\\n\\n摘要：忙乱的一天里，我们仍然找到了安稳彼此的办法。\\n\\n正文：她说累了，我就把声音放轻一点。屋里的灯还亮着，事情也会慢慢好起来。');
+  const reply = '标题：灯还亮着\n\n摘要：忙乱的一天里，我们仍然找到了安稳彼此的办法。\n\n正文：她说累了，我就把声音放轻一点。屋里的灯还亮着，事情也会慢慢好起来。';
+  const parsed = parseScheduledDiaryResponse(reply);
   assert.equal(parsed.summary, '忙乱的一天里，我们仍然找到了安稳彼此的办法。');
 });
 
@@ -50,15 +52,13 @@ test('nightly workflow persists a curated summary and includes it in completion'
   assert.match(server, /async function upsertDailyDiarySummary/);
   assert.match(server, /shouldReplaceDailySummary\(existing \|\| \{\}\)/);
   assert.match(server, /from\('daily_summaries'\)\.upsert/);
-  assert.match(server, /shouldReplaceDailySummary\(existing \|\| \{\}\)/);
   assert.match(server, /select\('summary, metadata'\)/);
   assert.match(server, /const completed = Boolean\(diaryId && moodId && summaryReady\)/);
-  assert.match(server, /摘要：<不超过140字的独立概括，不复述正文开头>/);
-  assert.match(server, /严禁照抄、近义改写或按顺序复述正文开头的前两段/);
-  assert.match(server, /正文：<500到900字的日记正文>/);
+  assert.ok(server.includes('摘要：<不超过140字的独立概括，不复述正文开头>'));
+  assert.ok(server.includes('严禁照抄、近义改写或按顺序复述正文开头的前两段'));
+  assert.ok(server.includes('正文：<500到900字的日记正文>'));
   assert.match(server, /maxTokens: 2200/);
 });
-
 
 test('nightly diary replaces provisional chat summary but keeps an existing curated diary summary', () => {
   assert.equal(shouldReplaceDailySummary({}), true);
