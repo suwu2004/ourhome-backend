@@ -30,6 +30,13 @@ function isRecentLifeUpdate(userText) {
   return Boolean(user && RECENT_LIFE_UPDATE_RE.test(user));
 }
 
+const MEANINGFUL_PERSONAL_UPDATE_RE = /(?:我(?:最近|这几天|这段时间|今天|昨天|刚刚|刚才|目前|现在|这会儿)(?:一直|有点|真的|其实|特别|很)?[^。！？!?]{0,22}(?:难过|委屈|焦虑|担心|害怕|失落|烦躁|不开心|开心|幸福|踏实|轻松|有成就感|压力大|心情不好|不太好|心情复杂))|(?:我(?:其实|有点|一直|总觉得|最近总是|这阵子|觉得|感觉)(?:最近|这几天|这段时间)?(?:很|特别|有些)?(?:担心|害怕|焦虑|难过|委屈|失落|烦躁|不开心|心情不好))|(?:我(?:(?:最近|这几天|这段时间|今天|昨天|刚刚|刚才)?)?(?:和|跟)(?:朋友|家人|同事|学生|伴侣|对象)[^。！？!?]{0,24}(?:吵架|闹(?:了)?(?:点)?矛盾|冷战|和好|发生冲突|疏远|见面|联系))|(?:(?:最近|这几天|这段时间|今天|昨天)(?:我)?(?:一直|有点|其实|特别|很)?[^。！？!?]{0,20}(?:觉得|感觉)?(?:很|特别|有些)?(?:难过|委屈|焦虑|担心|害怕|失落|烦躁|不开心|开心|幸福|踏实|轻松|有成就感|压力大|心情不好|不太好|心情复杂))/i;
+
+function isMeaningfulPersonalUpdate(userText) {
+  const user = String(userText || '').replace(/\s+/g, ' ').trim().slice(0, 1200);
+  return Boolean(user && user.length >= 8 && MEANINGFUL_PERSONAL_UPDATE_RE.test(user));
+}
+
 const SHORT_ACK_RE = /^(?:好|好的|嗯|嗯嗯|哦|噢|是|对|行|可以|收到|谢谢|谢谢啦|没事|亲亲|抱抱|继续|来吧|晚安|早安|在吗|喵|哈哈|哈)(?:[~～…，。！？!?\s]*)$/i;
 const CONTINUATION_CUE_RE = /(?:继续(?:刚才|之前|上次|前面|这个|那个|往下|做|改|修|处理)?|接着(?:做|聊|处理|改|修|刚才|之前|上次)?|按(?:刚才|前面|上次)(?:说的|那个)?|照(?:刚才|前面|上次)(?:说的|那个)?|回到(?:刚才|前面|上次)(?:那个|的话题)?|上次那个|刚才那个|前面那个)/i;
 
@@ -54,6 +61,7 @@ function shouldAnalyzeMemoryJournalTurn({ userText } = {}) {
   if (HIGH_SIGNAL_RE.test(substantiveUserText)) return true;
   if (PENDING_WORK_REQUEST_RE.test(substantiveUserText)) return true;
   if (isRecentLifeUpdate(substantiveUserText)) return true;
+  if (isMeaningfulPersonalUpdate(substantiveUserText)) return true;
   return signalLength(substantiveUserText) >= MEMORY_JOURNAL_MIN_SIGNAL;
 }
 
@@ -79,6 +87,7 @@ module.exports = {
   signalLength,
   shouldAnalyzeMemoryJournalTurn,
   isRecentLifeUpdate,
+  isMeaningfulPersonalUpdate,
   isMemoryContinuationCue,
   shouldAnalyzeMemoryJournalContinuation,
 };

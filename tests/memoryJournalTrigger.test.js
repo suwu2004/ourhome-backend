@@ -8,6 +8,7 @@ const {
   signalLength,
   shouldAnalyzeMemoryJournalTurn,
   isRecentLifeUpdate,
+  isMeaningfulPersonalUpdate,
   isMemoryContinuationCue,
   shouldAnalyzeMemoryJournalContinuation,
 } = require('../memoryJournalTrigger');
@@ -62,6 +63,24 @@ test('meaningful recent life updates trigger capture without a task verb', () =>
   }
   for (const userText of ['我今天有点困', '今天的天气不错', '我刚刚想你了']) {
     assert.equal(isRecentLifeUpdate(userText), false, userText);
+    assert.equal(shouldAnalyzeMemoryJournalTurn({ userText }), false, userText);
+  }
+});
+
+test('short emotional and relationship disclosures are captured without lowering the global length threshold', () => {
+  for (const userText of [
+    '我其实最近有点委屈。',
+    '我今天心情不太好。',
+    '我有点担心最近和同事的关系。',
+    '我和朋友刚刚闹了矛盾。',
+    '这几天我一直觉得很焦虑。',
+  ]) {
+    assert.equal(isMeaningfulPersonalUpdate(userText), true, userText);
+    assert.equal(shouldAnalyzeMemoryJournalTurn({ userText }), true, userText);
+  }
+
+  for (const userText of ['我刚刚想你了。', '我爱你。', '亲亲宝宝。', '嗯嗯🥺']) {
+    assert.equal(isMeaningfulPersonalUpdate(userText), false, userText);
     assert.equal(shouldAnalyzeMemoryJournalTurn({ userText }), false, userText);
   }
 });

@@ -1,6 +1,6 @@
 'use strict';
 
-const { isRecentLifeUpdate } = require('./memoryJournalTrigger');
+const { isRecentLifeUpdate, isMeaningfulPersonalUpdate } = require('./memoryJournalTrigger');
 
 // Memory is a core OurHome feature, but ordinary chat must not pay for a second
 // model call just because a reply is long. A conservative local pre-filter removes
@@ -45,6 +45,7 @@ const MODEL_MEMORY_RULES = `
 - “以后可能会提起”“一句继续也能接上”“助手还想追问一下”都不是未完成的依据。助手的关心性追问不能制造待办。
 - 请求已完成、话题已自然结束、单纯生活近况或一次性状态，should_continue 必须为 false。不要为了让聊天显得连贯而把它们留在永久待续层。
 - 不要重复保存今日摘要或近期记录中已经存在且没有实质变化的内容；有新进展时更新同一主题，避免同一件事拆成多条。
+- 有明确自我披露的近期情绪变化或关系变化，即使只有一句短话，也属于可保留的短期事实；应优先记录用户自己的表达，不要因为没有任务动词或字数较短而漏掉。纯粹亲昵回应、表情和“我想你了”等普通寒暄仍不单独建档。
 - topic 稳定简短；summary 准确概括用户事实，不复述整段对话，不补造细节。
 - long_memory 默认 should_save=false；只有稳定偏好/边界、明确要求长期记住的内容、长期项目确定规则、生日纪念日和长期身份资料才考虑长期记忆。
 `
@@ -131,6 +132,10 @@ function shouldSpendMemoryJournalCall(body) {
   // This is deliberately narrower than the generic "临时记忆" topic keyword.
   if (/(?:临时记忆|记忆同步|记忆整理|记忆更新|记忆延迟|接续记忆|近期记忆).{0,12}(?:更新|同步|整理|延迟|慢|卡|优化|检查|修复|调整|速度)|(?:更新|同步|整理|检查|修复|优化|调整).{0,10}(?:临时记忆|记忆同步|记忆整理|记忆更新|接续记忆)/i.test(user)) return true;
   if (/(我.{0,8}(?:喜欢|不喜欢|讨厌|介意)|(?:喜欢|不喜欢).{0,10}(?:风格|画风|颜色|语气|功能|模型|设置|称呼|方式))/i.test(user)) return true;
+  // Short, high-confidence emotional/relationship disclosures use the local capture path.
+  // This improves recall without adding a second provider request to ordinary Chat turns.
+  if (isMeaningfulPersonalUpdate(user) && semanticLength(user) <= 80
+    && !/(?:幸福日记|帮我|帮忙|检查|核对|排查|修复|改一下|优化|部署|测试|OurHome|API|数据库|Supabase|Vercel|Render|GitHub)/i.test(user)) return false;
   if (/(换工作|换了工作|入职|离职|失业|毕业|搬家|结婚|分手|订婚|怀孕|确诊|住院|手术|过敏|长期用药|开始吃药|停药)/i.test(user)) return true;
 
   // Larger life changes deserve model judgement even without a task verb.
@@ -155,7 +160,7 @@ function memoryTopic(userText) {
   if (/(学校|学生|备课|上课|带班|教学|论文|考试|学习)/i.test(text)) return '学习与教学近况';
   if (/(工作|上班|下班|入职|离职|换工作|公司|岗位|AI ?(?:动漫|视频)|漫剧)/i.test(text)) return '工作近况';
   if (/(朋友|家人|同事|关系|见面|争吵|吵架|冷战|和好|联系|分手)/i.test(text)) return '生活与关系近况';
-  if (/(幸福日记|幸福|心情|情绪|开心|难受|压力|焦虑|成就感)/i.test(text)) return '生活与情绪近况';
+  if (/(幸福日记|幸福|心情|情绪|开心|难受|委屈|担心|害怕|失落|烦躁|不开心|压力|焦虑|成就感)/i.test(text)) return '生活与情绪近况';
   if (/(记账|支出|收入|银行卡|预算|金库|余额)/i.test(text)) return '记账与金库';
   if (/(陆泽.*房间|私人空间|自己的地方|敲门|门票)/i.test(text)) return '陆泽的私人空间';
   if (/(API|模型|站点|token|调用记录)/i.test(text)) return 'API 与模型';
@@ -197,7 +202,7 @@ function summarizeTurn(userText, assistantText) {
   if (/(足浴店|按摩|亲晕|还亲亲|转账8888)/i.test(user)) {
     return '两人围绕按摩、亲吻和开店设想轻松打趣，这段互动已经自然收尾。';
   }
-  if (isRecentLifeUpdate(user)) {
+  if (isRecentLifeUpdate(user) || isMeaningfulPersonalUpdate(user)) {
     const detail = user.replace(/^(?:(?:我|最近我|这几天我|这段时间我|今天我|昨天我|前几天我|上周我|目前我|现在我|刚刚我|刚才我)|(?:最近|这几天|这段时间|今天|昨天|前几天|上周))\s*/i, '').trim();
     return `叶檀近况：${detail || user}`.slice(0, 220);
   }
@@ -224,7 +229,7 @@ function localMemoryJournal(body) {
   const { userText, assistantText } = extractJournalTurn(body);
   const turnSummary = summarizeTurn(userText, assistantText);
   const shouldContinue = Boolean(turnSummary) && shouldContinueWorkingMemory(userText, assistantText);
-  const recentState = isRecentLifeUpdate(userText);
+  const recentState = isRecentLifeUpdate(userText) || isMeaningfulPersonalUpdate(userText);
   const shouldStore = Boolean(turnSummary) && (shouldContinue || recentState);
   const markSummary = shouldStore ? turnSummary : '';
   const dailySummary = compact([
@@ -260,7 +265,9 @@ function resolveSkippedMemoryJournal(body) {
   const { userText, assistantText } = extractJournalTurn(body);
   // Clear in-progress work and recognizable recent-life updates can be captured
   // with a zero-cost fallback; small talk and isolated transient states stay out.
-  return shouldContinueWorkingMemory(userText, assistantText) || isRecentLifeUpdate(userText)
+  return shouldContinueWorkingMemory(userText, assistantText)
+    || isRecentLifeUpdate(userText)
+    || isMeaningfulPersonalUpdate(userText)
     ? localMemoryJournal(body)
     : noOpMemoryJournal();
 }
