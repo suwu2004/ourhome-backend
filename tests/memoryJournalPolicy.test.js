@@ -36,6 +36,16 @@ test('journal persistence checks database write results instead of equating prov
   assert.match(server, /记忆日志写入部分失败/);
 });
 
+test('transient persistence retry reuses one memory analysis instead of invoking the provider again', () => {
+  const journal = server.split('async function recordMemoryJournalTurn')[1]
+    .split('function queueMemoryJournalTurn')[0];
+  const analysisIndex = journal.indexOf('await analyzeMemoryJournalTurn(');
+  const persistenceIndex = journal.indexOf('for (let attempt = 1; attempt <= 2; attempt += 1)');
+  assert.ok(analysisIndex >= 0 && persistenceIndex > analysisIndex);
+  assert.match(journal, /transient persistence failure; retrying writes without another provider call/);
+  assert.match(journal, /saveMemoryWithEmbedding/);
+});
+
 test('working-memory overview shows stored short-term context without changing Chat continuation injection', () => {
   const overview = 'https://example.supabase.co/rest/v1/memory_marks?select=*&should_continue=eq.true&mark_date=gte.2026-08-01&mark_date=lte.2026-08-15&limit=40';
   const broadened = new URL(broadenWorkingMemoryList(overview));
