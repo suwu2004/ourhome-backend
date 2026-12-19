@@ -40,7 +40,7 @@ function dedupeContainedTextSections(sections = []) {
       // Avoid treating a short common phrase as a duplicate section. Longer,
       // whitespace-normalized excerpts contained in a complete source are the
       // import pattern we want to suppress.
-      return candidate.normalized.length >= 32
+      return candidate.normalized.length >= 20
         && other.normalized.includes(candidate.normalized);
     }))
     .map(({ normalized, index, ...section }) => section);
