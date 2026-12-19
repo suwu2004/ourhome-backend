@@ -178,7 +178,7 @@ function buildSourceSections(bookRow) {
     { label: '角色卡', content: settings.characters },
     { label: '规则与禁区', content: settings.rules },
   ]);
-  return sections.map(section => \`【\${section.label}】\n\${section.content}\`).join('\n\n');
+  return sections.map(section => '【' + section.label + '】\n' + section.content).join('\n\n');
 }
 
 async function generateInitialMemory({ url, init, body, bookRow, context, rows }) {
