@@ -12,7 +12,7 @@ function compactText(value, max = 260) {
 function normalizeForComparison(value) {
   return String(value || '')
     .toLowerCase()
-    .replace(/[\\s\\p{P}\\p{S}]+/gu, '');
+    .replace(/[\s\p{P}\p{S}]+/gu, '');
 }
 
 function bigrams(value) {
