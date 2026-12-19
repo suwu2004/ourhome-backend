@@ -9,24 +9,51 @@ function compactText(value, max = 260) {
     .slice(0, max);
 }
 
+function normalizeForComparison(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[\\s\\p{P}\\p{S}]+/gu, '');
+}
+
+function bigrams(value) {
+  const chars = Array.from(String(value || ''));
+  const result = new Set();
+  for (let index = 0; index < chars.length - 1; index += 1) {
+    result.add(chars[index] + chars[index + 1]);
+  }
+  return result;
+}
+
+function isDiarySummaryRedundant(summary, content) {
+  const normalizedSummary = normalizeForComparison(summary);
+  const normalizedOpening = normalizeForComparison(compactText(content, 1800));
+  if (normalizedSummary.length < 12 || !normalizedOpening) return false;
+  if (normalizedOpening.includes(normalizedSummary)) return true;
+
+  const summaryPairs = bigrams(normalizedSummary);
+  if (!summaryPairs.size) return false;
+  const minWindow = Math.max(24, Math.floor(normalizedSummary.length * 0.75));
+  const maxWindow = Math.min(normalizedOpening.length, Math.ceil(normalizedSummary.length * 1.45));
+  const step = Math.max(10, Math.floor(normalizedSummary.length / 5));
+  for (let width = minWindow; width <= maxWindow; width += Math.max(8, Math.floor((maxWindow - minWindow) / 3))) {
+    for (let start = 0; start + width <= normalizedOpening.length; start += step) {
+      const windowPairs = bigrams(normalizedOpening.slice(start, start + width));
+      let overlap = 0;
+      for (const pair of summaryPairs) if (windowPairs.has(pair)) overlap += 1;
+      if (overlap / summaryPairs.size >= 0.68) return true;
+    }
+  }
+  return false;
+}
+
 function fallbackDiarySummary(title, content, max = 260) {
   const cleanTitle = compactText(title, 48);
   const cleanContent = compactText(content, Math.max(max * 2, 520));
   if (!cleanContent) return cleanTitle;
-
-  const sentences = cleanContent
-    .split(/(?<=[。！？!?])/u)
-    .map(part => part.trim())
-    .filter(Boolean);
-  const picked = [];
-  for (const sentence of sentences) {
-    const candidate = compactText([...picked, sentence].join(''), max);
-    if (!candidate) continue;
-    picked.push(sentence);
-    if (candidate.length >= Math.min(120, max) || picked.length >= 2) break;
-  }
-  const body = compactText(picked.join('') || cleanContent, max);
-  return compactText(cleanTitle && !body.includes(cleanTitle) ? `${cleanTitle}：${body}` : body, max);
+  const distinctSummary = cleanTitle
+    ? `围绕「${cleanTitle}」，这篇日记收住了当天的心情与几处值得回味的细节。`
+    : '这篇日记收住了当天的心情与几处值得回味的细节。';
+  return compactText(distinctSummary, max);
 }
 
 function parseScheduledDiaryResponse(replyText) {
@@ -43,10 +70,15 @@ function parseScheduledDiaryResponse(replyText) {
     content = content.replace(/^正文[：:]?\s*/m, '').trim();
   }
 
+  const candidateSummary = compactText(summaryMatch?.[1], 260);
+  const summary = candidateSummary && !isDiarySummaryRedundant(candidateSummary, content)
+    ? candidateSummary
+    : fallbackDiarySummary(title, content);
+
   return {
     title,
     content,
-    summary: compactText(summaryMatch?.[1], 260) || fallbackDiarySummary(title, content),
+    summary,
   };
 }
 
@@ -61,6 +93,7 @@ function shouldReplaceDailySummary(existing = {}) {
 module.exports = {
   compactText,
   fallbackDiarySummary,
+  isDiarySummaryRedundant,
   parseScheduledDiaryResponse,
   shouldReplaceDailySummary,
 };
