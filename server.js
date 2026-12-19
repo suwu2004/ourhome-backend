@@ -7341,7 +7341,7 @@ async function runHeartbeatAutomation() {
   try {
     const result = await callClaude({ settings, model: settings?.selected_model || 'claude-sonnet-4-5-20250929-thinking', maxTokens: 400, system: systemPrompt, messages: [{ role: 'user', content: prompt }], temperature, purpose: AUTOMATION_HEARTBEAT_PURPOSE });
     replyText = extractText(result).trim();
-    if (learningShare && !replyText.includes(learningShare.source_url)) {
+    if (learningShare && replyText && !replyText.includes(learningShare.source_url)) {
       replyText = `${replyText}\\n\\n资料来源：${learningShare.source_url}`;
     }
   } catch (apiErr) {
