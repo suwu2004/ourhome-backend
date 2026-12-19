@@ -124,3 +124,24 @@ test('memory prompt separates durable role facts, archived events and recent plo
   assert.match(prompt, /事件 45/);
   assert.match(prompt, /越靠后越新/);
 });
+
+test('theater source sections suppress exact excerpts already present in a complete worldbook', () => {
+  const { dedupeContainedTextSections } = require('../theaterMemorySupport');
+  const fullText = '世界观\n一座靠海的旧城，街道尽头有一间只在雨天营业的书店。\n\n角色卡\n陆泽是书店的守夜人，记得每一位来客的名字。';
+  const result = dedupeContainedTextSections([
+    { label: '完整世界书', content: fullText },
+    { label: '世界观', content: '一座靠海的旧城，街道尽头有一间只在雨天营业的书店。' },
+    { label: '角色卡', content: '陆泽是书店的守夜人，记得每一位来客的名字。' },
+    { label: '补充设定', content: '书店后门通往一座无人知晓的玻璃温室。' },
+  ]);
+  assert.deepEqual(result.map(item => item.label), ['完整世界书', '补充设定']);
+});
+
+test('theater source dedupe keeps independent fields and does not discard short labels', () => {
+  const result = dedupeContainedTextSections([
+    { label: '世界书', content: '城市名：临海。' },
+    { label: '角色卡', content: '临海' },
+    { label: '关系补充', content: '两人共同经营一家花店。' },
+  ]);
+  assert.deepEqual(result.map(item => item.label), ['世界书', '角色卡', '关系补充']);
+});
