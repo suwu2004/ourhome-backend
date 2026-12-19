@@ -4,9 +4,43 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { parseJsonObject, pickSearchInput, PASS_TTL_MS } = require('../luzePrivateRoomPatch');
+const { parseJsonObject, pickSearchInput, PASS_TTL_MS, nextLearningMode, safeHttpUrl, selectPendingLearningShare, isSafeOurHomeContextText } = require('../luzePrivateRoomPatch');
 const { preservesRequestedModel } = require('../nonChatBudgetPatch');
 const { normalizeKinds, scoreEntry } = require('../luzePrivateRoomAssistant');
+
+test('curiosity mode alternates between completed daily learning runs', () => {
+  assert.equal(nextLearningMode('ourhome'), 'curiosity');
+  assert.equal(nextLearningMode('curiosity'), 'ourhome');
+  assert.equal(nextLearningMode(''), 'ourhome');
+});
+
+test('only pending curiosity discoveries with web sources can be shared', () => {
+  const pending = {
+    id: 'note-1',
+    kind: 'note',
+    title: '一个新发现',
+    metadata: {
+      autonomous: true,
+      learning_mode: 'curiosity',
+      share_status: 'pending',
+      share_candidate: '一条由来源支持的新发现。',
+      share_source_title: '可信来源',
+      share_source_url: 'https://example.com/article',
+    },
+  };
+  assert.equal(selectPendingLearningShare([pending])?.id, 'note-1');
+  assert.equal(selectPendingLearningShare([{ ...pending, metadata: { ...pending.metadata, learning_mode: 'ourhome' } }]), null);
+  assert.equal(selectPendingLearningShare([{ ...pending, metadata: { ...pending.metadata, share_status: 'shared' } }]), null);
+  assert.equal(selectPendingLearningShare([{ ...pending, metadata: { ...pending.metadata, share_source_url: 'javascript:alert(1)' } }]), null);
+  assert.equal(safeHttpUrl('https://example.com'), 'https://example.com/');
+  assert.equal(safeHttpUrl('data:text/plain,hello'), '');
+});
+
+test('OurHome research context excludes personal and sensitive topics', () => {
+  assert.equal(isSafeOurHomeContextText('OurHome 的 GitHub Actions 构建失败了'), true);
+  assert.equal(isSafeOurHomeContextText('OurHome 和月经、身体状况相关的聊天'), false);
+  assert.equal(isSafeOurHomeContextText('我今天喝了咖啡'), false);
+});
 
 test('private room door pass is short-lived rather than permanent', () => {
   assert.equal(PASS_TTL_MS, 30 * 60 * 1000);
