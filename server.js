@@ -3,6 +3,7 @@
 require('./runtimeBootstrap');
 
 const express = require('express');
+const { isRetryableWeatherStatus, getWeatherRateLimitDelayMs } = require('./weatherRequestPolicy');
 const cors = require('cors');
 const crypto = require('crypto');
 const zlib = require('zlib');
@@ -143,6 +144,7 @@ const agentMailService = createAgentMailService({
 const nativePush = createNativePushSender();
 if (nativePush.configured) console.log('FCM 原生推送服务端已配置');
 const weatherCache = new Map();
+const weatherRateLimitUntil = new Map();
 const WEATHER_CACHE_MS = 15 * 60 * 1000;
 const WEATHER_STALE_MS = 6 * 60 * 60 * 1000;
 const WEATHER_REQUEST_TIMEOUT_MS = 8000;
@@ -180,7 +182,11 @@ async function fetchWeatherResponse(url, label) {
       const response = await fetch(url, { signal: AbortSignal.timeout(WEATHER_REQUEST_TIMEOUT_MS) });
       if (!response.ok) {
         const error = new Error(`${label}暂时没有回应 (${response.status})`);
-        error.retryable = response.status === 429 || response.status >= 500;
+        error.status = response.status;
+        error.retryable = isRetryableWeatherStatus(response.status);
+        if (response.status === 429) {
+          error.retryAfterMs = getWeatherRateLimitDelayMs(response.headers);
+        }
         throw error;
       }
       return response;
@@ -4327,7 +4333,15 @@ app.get('/weather', async (req, res) => {
 
   const cacheKey = city.toLocaleLowerCase('zh-CN');
   const cached = weatherCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return res.json(cached.value);
+  const now = Date.now();
+  if (cached && cached.expiresAt > now) return res.json(cached.value);
+
+  const blockedUntil = weatherRateLimitUntil.get(cacheKey) || 0;
+  if (blockedUntil > now) {
+    if (cached && cached.staleUntil > now) return res.json({ ...cached.value, stale: true });
+    return res.status(502).json({ error: '天气服务正在限流，稍后再刷新就好' });
+  }
+  if (blockedUntil) weatherRateLimitUntil.delete(cacheKey);
 
   try {
     const geocodingUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
@@ -4362,6 +4376,7 @@ app.get('/weather', async (req, res) => {
       timezone: forecast.timezone || null,
       stale: false,
     };
+    weatherRateLimitUntil.delete(cacheKey);
     weatherCache.set(cacheKey, {
       value,
       expiresAt: Date.now() + WEATHER_CACHE_MS,
@@ -4370,6 +4385,13 @@ app.get('/weather', async (req, res) => {
     if (weatherCache.size > 60) weatherCache.delete(weatherCache.keys().next().value);
     res.json(value);
   } catch (error) {
+    if (error?.status === 429) {
+      const delay = Math.max(1000, Number(error.retryAfterMs) || 60_000);
+      weatherRateLimitUntil.set(cacheKey, Date.now() + delay);
+      while (weatherRateLimitUntil.size > 60) {
+        weatherRateLimitUntil.delete(weatherRateLimitUntil.keys().next().value);
+      }
+    }
     if (cached && cached.staleUntil > Date.now()) {
       console.warn('主页天气暂时使用缓存:', city, error.message);
       return res.json({ ...cached.value, stale: true });
