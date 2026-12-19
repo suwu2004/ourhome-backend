@@ -310,7 +310,7 @@ async function recentOurHomeContext() {
     .filter(item => isSafeOurHomeContextText(item.content));
 }
 
-async function insertEntryasync function insertEntry(entry) {
+async function insertEntry(entry) {
   const row = {
     kind: ENTRY_KINDS.has(entry.kind) ? entry.kind : 'idea',
     title: compactLine(entry.title, 180),
