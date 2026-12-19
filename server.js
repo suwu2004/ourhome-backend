@@ -3284,79 +3284,91 @@ async function recordMemoryJournalTurn({
     return;
   }
 
-  const persistenceErrors = [];
-  let markStored = false;
-  let dailySummaryStored = false;
-  let longMemoryStored = false;
-
   const mark = analysis.mark || {};
   const normalizedMark = normalizeJournalMark(mark, { userText, assistantText });
-  if (normalizedMark.shouldStore) {
-    const { error: markError } = await supabase.from('memory_marks').insert({
-      message_id: userMessageId ? String(userMessageId) : null,
-      session_id: sessionId ? String(sessionId) : null,
-      role: 'user',
-      mark_date: dateKey,
-      topic: compactLine(mark.topic, 80) || null,
-      emotion: compactLine(mark.emotion, 80) || null,
-      summary: normalizedMark.summary,
-      tags: normalizeTags(mark.tags),
-      importance: normalizedMark.importance,
-      should_continue: normalizedMark.shouldContinue,
-      should_remember: normalizedMark.shouldRemember,
-      metadata: { assistant_message_id: assistantMessageId ? String(assistantMessageId) : null },
-    });
-    if (markError) persistenceErrors.push(`临时记忆: ${markError.message}`);
-    else markStored = true;
-  }
-
   const daily = analysis.daily_summary || {};
   const summary = compactLine(daily.summary, 1200);
-  if (summary) {
-    const existingSummary = compactLine(existingContext.summary?.summary, 1200);
-    const existingMetadata = existingContext.summary?.metadata && typeof existingContext.summary.metadata === 'object'
-      ? existingContext.summary.metadata
-      : null;
-    const summaryUnchanged = summary === existingSummary;
-    const summaryMetadata = summaryUnchanged && existingMetadata
-      ? existingMetadata
-      : { source: 'chat_turn' };
-    const { error: summaryError } = await supabase.from('daily_summaries').upsert({
-      summary_date: dateKey,
-      summary,
-      highlights: normalizeTags(daily.highlights, 5).map(item => item.slice(0, 160)),
-      open_threads: normalizeTags(daily.open_threads, 5).map(item => item.slice(0, 160)),
-      mood: compactLine(daily.mood, 100) || null,
-      event_count: Number(existingContext.summary?.event_count) || 0,
-      last_message_id: assistantMessageId ? String(assistantMessageId) : null,
-      updated_at: now.toISOString(),
-      generated_at: now.toISOString(),
-      metadata: summaryMetadata,
-    }, { onConflict: 'summary_date' });
-    if (summaryError) persistenceErrors.push(`今日摘要: ${summaryError.message}`);
-    else dailySummaryStored = true;
-  }
-
   const longMemory = analysis.long_memory || {};
   const longSummary = compactLine(longMemory.summary, 400);
-  if (longMemory.should_save && longSummary) {
-    const { data: savedMemory, error: memoryError, rejected } = await saveMemoryWithEmbedding(
-      longSummary,
-      {
-        source_type: 'chat_journal',
-        source_id: userMessageId ? String(userMessageId) : null,
-        last_confirmed_at: now.toISOString(),
-        last_referenced_at: now.toISOString(),
-      },
-      { guardLongMemory: true, dedupeExact: true, markConfirmed: true },
-    );
-    if (memoryError) persistenceErrors.push(`长期记忆: ${memoryError.message}`);
-    else if (rejected) console.info('[memory:journal] long-memory candidate rejected:', rejected.reason);
-    else longMemoryStored = Boolean(savedMemory?.id);
-  }
 
-  console.info(`[memory:journal] persistence date=${dateKey} markStored=${markStored} dailySummaryStored=${dailySummaryStored} longMemoryStored=${longMemoryStored}`);
-  if (persistenceErrors.length) {
+  // Retry only the idempotent persistence phase. The provider analysis above is
+  // deliberately reused, so transient database failures never create a second
+  // memory-model call or additional token cost.
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const persistenceErrors = [];
+    let markStored = false;
+    let dailySummaryStored = false;
+    let longMemoryStored = false;
+
+    if (normalizedMark.shouldStore) {
+      const { error: markError } = await supabase.from('memory_marks').insert({
+        message_id: userMessageId ? String(userMessageId) : null,
+        session_id: sessionId ? String(sessionId) : null,
+        role: 'user',
+        mark_date: dateKey,
+        topic: compactLine(mark.topic, 80) || null,
+        emotion: compactLine(mark.emotion, 80) || null,
+        summary: normalizedMark.summary,
+        tags: normalizeTags(mark.tags),
+        importance: normalizedMark.importance,
+        should_continue: normalizedMark.shouldContinue,
+        should_remember: normalizedMark.shouldRemember,
+        metadata: { assistant_message_id: assistantMessageId ? String(assistantMessageId) : null },
+      });
+      if (markError) persistenceErrors.push(`临时记忆: ${markError.message}`);
+      else markStored = true;
+    }
+
+    if (summary) {
+      const existingSummary = compactLine(existingContext.summary?.summary, 1200);
+      const existingMetadata = existingContext.summary?.metadata && typeof existingContext.summary.metadata === 'object'
+        ? existingContext.summary.metadata
+        : null;
+      const summaryUnchanged = summary === existingSummary;
+      const summaryMetadata = summaryUnchanged && existingMetadata
+        ? existingMetadata
+        : { source: 'chat_turn' };
+      const { error: summaryError } = await supabase.from('daily_summaries').upsert({
+        summary_date: dateKey,
+        summary,
+        highlights: normalizeTags(daily.highlights, 5).map(item => item.slice(0, 160)),
+        open_threads: normalizeTags(daily.open_threads, 5).map(item => item.slice(0, 160)),
+        mood: compactLine(daily.mood, 100) || null,
+        event_count: Number(existingContext.summary?.event_count) || 0,
+        last_message_id: assistantMessageId ? String(assistantMessageId) : null,
+        updated_at: now.toISOString(),
+        generated_at: now.toISOString(),
+        metadata: summaryMetadata,
+      }, { onConflict: 'summary_date' });
+      if (summaryError) persistenceErrors.push(`今日摘要: ${summaryError.message}`);
+      else dailySummaryStored = true;
+    }
+
+    if (longMemory.should_save && longSummary) {
+      const { data: savedMemory, error: memoryError, rejected } = await saveMemoryWithEmbedding(
+        longSummary,
+        {
+          source_type: 'chat_journal',
+          source_id: userMessageId ? String(userMessageId) : null,
+          last_confirmed_at: now.toISOString(),
+          last_referenced_at: now.toISOString(),
+        },
+        { guardLongMemory: true, dedupeExact: true, markConfirmed: true },
+      );
+      if (memoryError) persistenceErrors.push(`长期记忆: ${memoryError.message}`);
+      else if (rejected) console.info('[memory:journal] long-memory candidate rejected:', rejected.reason);
+      else longMemoryStored = Boolean(savedMemory?.id);
+    }
+
+    console.info(`[memory:journal] persistence date=${dateKey} markStored=${markStored} dailySummaryStored=${dailySummaryStored} longMemoryStored=${longMemoryStored} attempt=${attempt}`);
+    if (!persistenceErrors.length) return;
+
+    const retryable = persistenceErrors.some(message => /(?:fetch failed|network|timeout|timed out|429|500|502|503|504|temporar|connection|socket)/i.test(message));
+    if (attempt < 2 && retryable) {
+      console.warn('[memory:journal] transient persistence failure; retrying writes without another provider call');
+      await new Promise(resolve => setTimeout(resolve, 900));
+      continue;
+    }
     throw new Error(`记忆日志写入部分失败: ${persistenceErrors.join('; ')}`);
   }
 }
