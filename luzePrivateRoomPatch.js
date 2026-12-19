@@ -378,14 +378,14 @@ function isSafeOurHomeContextText(value) {
   return productTopic.test(text) && !personalOrSensitive.test(text);
 }
 
-async function planLearningasync function planLearning(runtime, context, { mode = 'curiosity', sharedContext = [] } = {}) {
+async function planLearning(runtime, context, { mode = 'curiosity', sharedContext = [] } = {}) {
   const persona = personaOnly(runtime.settings?.system_prompt);
   const ourHomeRound = mode === 'ourhome';
   const roundRule = ourHomeRound
     ? '这一轮只研究 OurHome 产品本身的公开技术主题：架构、代码、前后端、数据库、稳定性、界面、记忆系统、模型调用、自动化和测试。不要研究叶檀或陆泽的个人身体、健康、关系、家庭、工作、学生、财务或其他私人生活；不要把私人聊天原句、个人经历或敏感信息变成搜索词。若近期上下文没有明确的产品问题，就选一个通用的 OurHome 工程改进问题。'
     : '这一轮刻意不围着 OurHome 转。从你自己的好奇心出发，主动接触外部世界中值得分享的新知识、近期科学发现、自然现象、语言文学、历史文化、音乐、教育、技术或日常问题。优先选择有可靠来源、能带来新认识而且适合用一两段话分享的主题，不要为了迎合近期项目硬拐回 OurHome。';
   const currentDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
-  const normalized = await requestLearningPlanWithFallbackconst normalized = await requestLearningPlanWithFallback(async () => {
+  const normalized = await requestLearningPlanWithFallback(async () => {
     const { text } = await callModel({
       runtime,
       purpose: 'luze-learning-plan',
