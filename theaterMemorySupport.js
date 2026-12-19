@@ -16,6 +16,36 @@ function compactBlock(value, max = 3000) {
     .slice(0, max);
 }
 
+function dedupeContainedTextSections(sections = []) {
+  const candidates = (Array.isArray(sections) ? sections : [])
+    .map((section, index) => ({
+      ...section,
+      index,
+      content: compactBlock(section?.content, 30000),
+    }))
+    .filter(section => section.content)
+    .map(section => ({
+      ...section,
+      normalized: section.content
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLocaleLowerCase('zh-CN'),
+    }));
+
+  return candidates
+    .filter((candidate, index) => !candidates.some((other, otherIndex) => {
+      if (otherIndex === index) return false;
+      if (other.normalized.length < candidate.normalized.length) return false;
+      if (other.normalized === candidate.normalized) return other.index < candidate.index;
+      // Avoid treating a short common phrase as a duplicate section. Longer,
+      // whitespace-normalized excerpts contained in a complete source are the
+      // import pattern we want to suppress.
+      return candidate.normalized.length >= 32
+        && other.normalized.includes(candidate.normalized);
+    }))
+    .map(({ normalized, index, ...section }) => section);
+}
+
 function formatTheaterTime(value) {
   const date = value ? new Date(value) : new Date();
   if (Number.isNaN(date.getTime())) return '';
@@ -161,4 +191,4 @@ function sampleTheaterHistory(rows = [], options = {}) {
   return [...chosen.values()].sort((a, b) => a.index - b.index).map(entry => entry.line).join('\n');
 }
 
-module.exports = { THEATER_MEMORY_CATEGORY, THEATER_MEMORY_TITLE, compactLine, compactBlock, systemText, contentText, messageText, isInteractiveTheaterRequest, extractTheaterRequestContext, normalizeList, mergeTheaterFacts, emptyTheaterMemory, normalizeTheaterMemory, parseMemoryRow, buildMemoryPromptBlock, injectMemoryIntoBody, historyLine, sampleTheaterHistory, formatTheaterTime };
+module.exports = { THEATER_MEMORY_CATEGORY, THEATER_MEMORY_TITLE, compactLine, compactBlock, dedupeContainedTextSections, systemText, contentText, messageText, isInteractiveTheaterRequest, extractTheaterRequestContext, normalizeList, mergeTheaterFacts, emptyTheaterMemory, normalizeTheaterMemory, parseMemoryRow, buildMemoryPromptBlock, injectMemoryIntoBody, historyLine, sampleTheaterHistory, formatTheaterTime };
