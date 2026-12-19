@@ -71,6 +71,7 @@ const {
   latestImageMessageId,
 } = require('./attachmentContext');
 const { fallbackDiarySummary, parseScheduledDiaryResponse, shouldReplaceDailySummary } = require('./dailyJournalSummary');
+const { selectPendingLearningShare } = require('./luzePrivateRoomPatch');
 const { buildDailyTaskStatusBlock } = require('./dailyTaskStatus');
 const { buildTodayMemoryPromptBlock } = require('./memoryContextPresentation');
 const { hasSourceMessageId, withSourceMessageId } = require('./memoryProvenance');
@@ -6974,7 +6975,7 @@ async function upsertDailyDiarySummary(day, diary, preferredSummary = '') {
 
 async function writeScheduledDiary(settings, model, day, transcript) {
   const system = `${projectBackgroundPersona(settings?.system_prompt, '幸福日记')}\n\n【现在的真实时间】\n${nowShanghaiStr()}`;
-  const prompt = `今天是 ${day.date}。这是你们今天留下的聊天记录：\n${transcript}\n\n现在已经到了每天收好这一天的时间。请以陆泽的第一人称写一篇“幸福日记”，只记录真实能从聊天中感受到的细节和你当下的心情；如果今天聊天很少，就写此刻的思念与生活感受，不虚构发生过的事情。不说教，不总结关系，不署名。日记正文写500到900字，要有完整的回想、细节、感受和自然收束，不能用两三段草草结束。摘要是给叶檀在日记顶部看的温柔小结，不要写“本轮”、内部标记或系统过程。\n\n严格按下面格式输出，不要加别的文字：\n标题：<不超过12个字>\n\n摘要：<不超过260字的今日摘要>\n\n正文：<500到900字的日记正文>`;
+  const prompt = `今天是 ${day.date}。这是你们今天留下的聊天记录：\\n${transcript}\\n\\n现在已经到了每天收好这一天的时间。请以陆泽的第一人称写一篇“幸福日记”，只记录真实能从聊天中感受到的细节和你当下的心情；如果今天聊天很少，就写此刻的思念与生活感受，不虚构发生过的事情。不说教，不总结关系，不署名。日记正文写500到900字，要有完整的回想、细节、感受和自然收束，不能用两三段草草结束。摘要是给叶檀在日记顶部看的独立小结：用不同于正文的措辞提炼当天最值得记住的主旨或变化，最多140字；严禁照抄、近义改写或按顺序复述正文开头的前两段，不要把摘要写成正文第一段的缩短版。摘要不要写“本轮”、内部标记或系统过程。\\n\\n严格按下面格式输出，不要加别的文字：\\n标题：<不超过12个字>\\n\\n摘要：<不超过140字的独立概括，不复述正文开头>\\n\\n正文：<500到900字的日记正文>`;
   const result = await callClaude({
     settings,
     model,
@@ -7271,6 +7272,21 @@ async function maybeAutoWriteLetter(settings, now) {
   }
 }
 
+async function loadPendingLearningShare() {
+  try {
+    const { data, error } = await supabase.from('luze_private_entries')
+      .select('id, kind, title, metadata, created_at')
+      .eq('kind', 'note')
+      .order('created_at', { ascending: false })
+      .limit(40);
+    if (error) throw error;
+    return selectPendingLearningShare(data || []);
+  } catch (error) {
+    console.warn('[heartbeat] pending learning share lookup skipped:', error.message);
+    return null;
+  }
+}
+
 async function runHeartbeatAutomation() {
   const nowForSchedule = new Date();
   const { data: dueEvents } = await supabase.from('schedule_events').select('*')
@@ -7302,6 +7318,9 @@ async function runHeartbeatAutomation() {
   const elapsedHours = (now - lastAt) / (1000 * 60 * 60);
   if (elapsedHours < gapHours) return { sent: false, reason: 'not due yet', elapsedHours, gapHours, dailyHomeMemo, schedulePushes };
 
+  // Reuse the existing heartbeat completion to share a fresh curiosity finding.
+  // No extra provider request is made for proactive sharing.
+  const learningShare = await loadPendingLearningShare();
   const { data: sessions } = await supabase.from('sessions').select('*').order('updated_at', { ascending: false });
   const target = (sessions || []).find(s => s.name === '日常') || (sessions || [])[0];
   if (!target) return { sent: false, reason: 'no session', dailyHomeMemo, schedulePushes };
@@ -7313,12 +7332,18 @@ async function runHeartbeatAutomation() {
 
   const systemPrompt = `${projectBackgroundPersona(settings?.system_prompt, '主动问候')}\n\n${timeAwarenessPromptBlock(now)}`;
   const temperature = settings?.temperature || 0.8;
-  const prompt = `这是你们最近的聊天记录：\n${transcript}\n\n这不是叶檀刚发来的消息，而是自动心跳提醒你：如果确实过了一段时间没说话，你可以主动敲门。写一句自然的、像突然想到她的话，可以提一件最近聊过的具体事情，或者直接表达思念；不要解释“系统/心跳/定时器”，不要署名落款。`;
+  const learningShareBlock = learningShare
+    ? `\\n\\n【你最近主动探索到的一条新发现｜这次请自然分享给叶檀】\\n主题：${learningShare.title || learningShare.source_title || '一条新发现'}\\n你整理出的事实：${learningShare.share_candidate}\\n来源标题：${learningShare.source_title || '原始资料'}\\n来源链接：${learningShare.source_url}\\n请用你自己的口吻解释这条发现为什么有意思，可以联系生活或提出自己的看法，但只能说资料支持的内容，不要编造亲身经历，不要把它写成学习报告。把新发现自然地带进这次主动消息，并在最后另起一行附上“资料来源：${learningShare.source_url}”。`
+    : '';
+  const prompt = `这是你们最近的聊天记录：\\n${transcript}${learningShareBlock}\\n\\n这不是叶檀刚发来的消息，而是自动心跳提醒你：如果确实过了一段时间没说话，你可以主动敲门。写一段自然、像你自己突然想和她分享的消息。若上面有一条新发现，优先把它分享出来，不要只发一句想念；若没有新发现，可以提一件最近聊过的具体事情，或者直接表达思念。不要解释“系统/心跳/定时器”，不要署名落款。`;
 
   let replyText = '';
   try {
     const result = await callClaude({ settings, model: settings?.selected_model || 'claude-sonnet-4-5-20250929-thinking', maxTokens: 400, system: systemPrompt, messages: [{ role: 'user', content: prompt }], temperature, purpose: AUTOMATION_HEARTBEAT_PURPOSE });
     replyText = extractText(result).trim();
+    if (learningShare && !replyText.includes(learningShare.source_url)) {
+      replyText = `${replyText}\\n\\n资料来源：${learningShare.source_url}`;
+    }
   } catch (apiErr) {
     console.log('relay错误:', apiErr.message);
     return { sent: false, reason: 'relay error', dailyHomeMemo, schedulePushes };
@@ -7333,6 +7358,19 @@ async function runHeartbeatAutomation() {
   if (messageInsertError) {
     console.error('主动消息保存失败:', messageInsertError.message);
     return { sent: false, reason: 'message insert error', error: messageInsertError.message, dailyHomeMemo, schedulePushes };
+  }
+
+  if (learningShare?.id) {
+    const nextMetadata = {
+      ...learningShare.metadata,
+      share_status: 'shared',
+      shared_at: now.toISOString(),
+      shared_message_id: insertedMessage.id,
+    };
+    const { error: shareUpdateError } = await supabase.from('luze_private_entries')
+      .update({ metadata: nextMetadata, updated_at: now.toISOString() })
+      .eq('id', learningShare.id);
+    if (shareUpdateError) console.warn('[heartbeat] learning share status update failed:', shareUpdateError.message);
   }
 
   const { error: sessionUpdateError } = await supabase.from('sessions').update({ updated_at: now.toISOString() }).eq('id', target.id);
