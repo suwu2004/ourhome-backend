@@ -135,7 +135,7 @@ function shouldSpendMemoryJournalCall(body) {
   // Short, high-confidence emotional/relationship disclosures use the local capture path.
   // This improves recall without adding a second provider request to ordinary Chat turns.
   if (isMeaningfulPersonalUpdate(user) && semanticLength(user) <= 80
-    && !/(?:帮我|帮忙|检查|核对|排查|修复|改一下|优化|部署|测试|OurHome|API|数据库|Supabase|Vercel|Render|GitHub)/i.test(user)) return false;
+    && !/(?:幸福日记|帮我|帮忙|检查|核对|排查|修复|改一下|优化|部署|测试|OurHome|API|数据库|Supabase|Vercel|Render|GitHub)/i.test(user)) return false;
   if (/(换工作|换了工作|入职|离职|失业|毕业|搬家|结婚|分手|订婚|怀孕|确诊|住院|手术|过敏|长期用药|开始吃药|停药)/i.test(user)) return true;
 
   // Larger life changes deserve model judgement even without a task verb.
