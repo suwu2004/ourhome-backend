@@ -183,7 +183,7 @@ test('server prompt不再把“未来可能被提起”当作未完成依据', (
 
 
 test('临时记忆保留较完整的叙事和结构化事件链', () => {
-  const summary = '事件起因与背景'.repeat(28);
+  const summary = '事件起因与背景'.repeat(50);
   const mark = normalizeJournalMark({
     summary,
     should_store: true,
