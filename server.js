@@ -3189,7 +3189,7 @@ function buildPinnedFavoritesPromptBlock(favorites = []) {
 async function loadRecentMemoryJournalContext(sessionId, userMessageId) {
   const session = String(sessionId || '').trim();
   const messageId = String(userMessageId || '').trim();
-  if (!session || !/^\\d+$/.test(messageId)) return { text: '', sourceMessageIds: [] };
+  if (!session || !/^[0-9]+$/.test(messageId)) return { text: '', sourceMessageIds: [] };
 
   const { data, error } = await supabase.from('messages')
     .select('id, role, content, attachment_name, attachment_summary, created_at')
