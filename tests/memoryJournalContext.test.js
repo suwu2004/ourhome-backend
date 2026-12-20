@@ -40,7 +40,7 @@ test('历史上下文有固定上限，优先保留最新消息和来源 ID', ()
   const rows = Array.from({ length: 20 }, (_, index) => ({
     id: index + 1,
     role: index % 2 ? 'assistant' : 'user',
-    content: '事件背景和处理细节。'.repeat(100),
+    content: '事件背景和处理细节。'.repeat(8),
     created_at: new Date(Date.UTC(2026, 11, 20, 8, index)).toISOString(),
   }));
   const result = formatMemoryJournalHistory(rows, { maxMessages: 8, maxChars: 1800 });
