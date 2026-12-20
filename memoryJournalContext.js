@@ -45,8 +45,8 @@ function formatHistoryLine(row = {}) {
   const attachmentName = compact(row.attachment_name, 100);
   const parts = [
     content,
+    attachmentName ? '附件名称：' + attachmentName : '',
     attachment ? '附件摘要：' + attachment : '',
-    !attachment && attachmentName ? '附件：' + attachmentName : '',
   ].filter(Boolean);
   if (!parts.length) return null;
   const time = timestamp(row.created_at);
