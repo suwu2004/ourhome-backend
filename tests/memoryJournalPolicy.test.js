@@ -180,3 +180,44 @@ test('server prompt不再把“未来可能被提起”当作未完成依据', (
   assert.match(server, /关心性追问/);
   assert.doesNotMatch(server, /不要求必须存在明确任务或问号/);
 });
+
+
+test('临时记忆保留较完整的叙事和结构化事件链', () => {
+  const summary = '事件起因与背景'.repeat(50);
+  const mark = normalizeJournalMark({
+    summary,
+    should_store: true,
+    should_continue: true,
+    event_chain: {
+      trigger: '用户报告首页临时记忆没有保留前因。',
+      context: '前面已经讨论过记忆只读取当前轮。',
+      user_action: '用户要求排查并修复。',
+      assistant_action: '读取同一窗口的前几轮并补充事件链。',
+      outcome: '已建立可追溯的摘要结构。',
+      next_step: '等待完整测试通过。',
+    },
+  }, {
+    userText: 'OurHome 临时记忆信息不完整，需要继续修复。',
+    assistantText: '我正在加入前文上下文，尚未完成。',
+  });
+  assert.equal(mark.summary, summary);
+  assert.equal(mark.eventChain.trigger, '用户报告首页临时记忆没有保留前因。');
+  assert.equal(mark.eventChain.next_step, '等待完整测试通过。');
+  assert.equal(mark.shouldStore, true);
+  assert.equal(mark.shouldContinue, true);
+});
+
+test('临时记忆提示词读取近期原始上下文，并要求标出因果、结果和后续', () => {
+  const journal = server.split('async function analyzeMemoryJournalTurn')[1]
+    .split('async function recordMemoryJournalTurn')[0];
+  const loader = server.split('async function loadRecentMemoryJournalContext')[1]
+    .split('async function analyzeMemoryJournalTurn')[0];
+  assert.match(loader, /\.from\('messages'\)/);
+  assert.match(loader, /\.lt\('id', messageId\)/);
+  assert.match(loader, /\.limit\(8\)/);
+  assert.match(journal, /同一聊天窗口最近的原始对话/);
+  assert.match(journal, /完整事件叙述/);
+  assert.match(journal, /"event_chain"/);
+  assert.match(server, /journal_version: 2/);
+  assert.match(server, /const summary = compactLine\(req\.body\.summary, 620\)/);
+});

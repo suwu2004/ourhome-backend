@@ -243,3 +243,35 @@ test('运行时只对自动 memory-journal 写入做滚动整理，并跨会话�
   assert.match(source, /working_memory_dedup: 'rolling-thread-v3-cross-session'/);
   assert.match(source, /keeping normal insert/);
 });
+
+
+test('滚动版本快照保留较长摘要和结构化事件脉络', () => {
+  const existing = mark({
+    summary: '起因和背景'.repeat(40),
+    metadata: {
+      assistant_message_id: '101',
+      event_chain: {
+        trigger: '用户报告临时记忆不完整。',
+        context: '旧版本只记录当前轮。',
+        user_action: '要求检查记忆生成流程。',
+        assistant_action: '分析了提示词。',
+        outcome: '确认缺少前文。',
+        next_step: '补入近期聊天上下文。',
+      },
+    },
+  });
+  const candidate = mark({
+    message_id: '102',
+    summary: '已把相关聊天前文和事件结果补入摘要。',
+    metadata: { assistant_message_id: '103', event_chain: { trigger: '开始修复' } },
+  });
+  const merged = mergeWorkingMemoryThread(existing, candidate, {
+    reason: 'same-topic',
+    now: new Date('2026-08-15T09:30:00.000Z'),
+  });
+  const previous = merged.metadata.memory_versions[0];
+  assert.equal(previous.summary, existing.summary);
+  assert.equal(previous.event_chain.trigger, '用户报告临时记忆不完整。');
+  assert.equal(previous.event_chain.next_step, '补入近期聊天上下文。');
+  assert.equal(merged.metadata.event_chain.trigger, '开始修复');
+});

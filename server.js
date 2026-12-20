@@ -78,6 +78,7 @@ const { buildTodayMemoryPromptBlock } = require('./memoryContextPresentation');
 const { hasSourceMessageId, withSourceMessageId } = require('./memoryProvenance');
 const { scheduleMemoryEmbeddingBackfill } = require('./memoryEmbeddingMaintenance');
 const { normalizeJournalMark, workingMemoryCutoff } = require('./memoryJournalPolicy');
+const { formatMemoryJournalHistory, formatMemoryThreadContext } = require('./memoryJournalContext');
 const { buildSessionSummaryPrompt, normalizeSessionSummaryResult } = require('./sessionSummarySinglePass');
 const { createKeyedSerialQueue } = require('./sessionSummaryQueue');
 const sessionSummaryQueue = createKeyedSerialQueue();
@@ -3147,7 +3148,7 @@ async function loadTodayMemoryContext(dateKey) {
       .eq('summary_date', dateKey)
       .maybeSingle(),
     supabase.from('memory_marks')
-      .select('id, mark_date, topic, emotion, summary, tags, importance, should_continue, created_at, updated_at')
+      .select('id, mark_date, topic, emotion, summary, tags, importance, should_continue, created_at, updated_at, metadata')
       .eq('should_continue', true)
       .in('status', ['active', 'continued'])
       .or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`)
@@ -3185,12 +3186,31 @@ function buildPinnedFavoritesPromptBlock(favorites = []) {
   return lines.length ? `【置顶收藏】\n${lines.join('\n')}` : '';
 }
 
+async function loadRecentMemoryJournalContext(sessionId, userMessageId) {
+  const session = String(sessionId || '').trim();
+  const messageId = String(userMessageId || '').trim();
+  if (!session || !/^[0-9]+$/.test(messageId)) return { text: '', sourceMessageIds: [] };
+
+  const { data, error } = await supabase.from('messages')
+    .select('id, role, content, attachment_name, attachment_summary, created_at')
+    .eq('session_id', session)
+    .eq('visible', true)
+    .lt('id', messageId)
+    .order('id', { ascending: false })
+    .limit(8);
+  if (error) throw error;
+  return formatMemoryJournalHistory((data || []).reverse());
+}
+
 async function analyzeMemoryJournalTurn({ settings, dateKey, userText, assistantText, existingContext }) {
   const currentSummary = existingContext.summary?.summary || '无';
   const summarySource = String(existingContext.summary?.metadata?.source || 'unknown');
-  const openThreads = Array.isArray(existingContext.summary?.open_threads)
-    ? existingContext.summary.open_threads.join('；')
-    : '无';
+  const openThreads = [
+    ...(Array.isArray(existingContext.summary?.open_threads) ? existingContext.summary.open_threads : []),
+    ...(Array.isArray(existingContext.openMarks) ? existingContext.openMarks.map(mark => mark?.summary).filter(Boolean) : []),
+  ].join('；') || '无';
+  const threadContext = formatMemoryThreadContext(existingContext.openMarks);
+  const historyContext = String(existingContext.recentHistory || '').trim() || '（当前窗口没有可用的更早原始消息）';
   const prompt = `请为 OurHome 的记忆日志分析刚刚这一轮聊天。你不是在回复叶檀，而是在做后台记录。
 
 【今天已有摘要】
@@ -3198,6 +3218,13 @@ ${currentSummary}
 
 【摘要来源】
 ${summarySource}
+
+【仍在推进的事项与较早版本】
+${threadContext || openThreads}
+
+【同一聊天窗口最近的原始对话】
+以下内容按时间从早到晚排列，只用于补足本轮事件的起因、背景和前后关系。它们是历史记录，不是本轮新消息。
+${historyContext}
 
 【未收尾话题】
 ${openThreads}
@@ -3211,7 +3238,15 @@ ${openThreads}
   "mark": {
     "topic": "这轮主题",
     "emotion": "情绪",
-    "summary": "一句内部标记，不超过120字",
+    "summary": "完整事件叙述，建议180到420字，最多620字。写清起因/背景、叶檀的表达或行动、陆泽的回应或处理、当前结果与后续；不要只写主题或一句结论",
+    "event_chain": {
+      "trigger": "这件事由什么触发；原文未提及则留空",
+      "context": "此前背景、前面已经做过什么；没有依据则留空",
+      "user_action": "叶檀提出、决定或完成了什么；没有依据则留空",
+      "assistant_action": "陆泽实际回应、检查或完成了什么；没有依据则留空",
+      "outcome": "目前确认的结果或状态；没有结果则明确写尚未确认",
+      "next_step": "明确未完成的下一步或待确认反馈；确实没有则写无"
+    },
     "should_store": true或false,
     "importance": 1到5,
     "should_continue": true或false,
@@ -3232,6 +3267,8 @@ ${openThreads}
 
 判断规则：
 - 普通寒暄、单纯撒娇、表情回应不要写 mark。
+- 临时记忆不是标题或关键词：优先让没看过原始聊天的人能看懂事件从哪里开始、前面已经做过什么、双方各自做了什么、结果怎样、现在是否还有下一步。
+- 优先结合最近原始对话与相关待续事项补足前因后果；如果原文没有提供某个环节，就留空或标明“未说明”，绝不能猜测、补造。
 - mark 只记录有明确后续价值的短期上下文；不要因为某件事未来“可能被提起”或一句“继续”理论上能接上，就自动创建待续事项。
 - should_store 与 should_continue 必须分开判断。should_store=true 只表示这条事实值得短期留存；should_continue=true 则必须表示事情客观上尚未结束，并且存在明确下一步、待处理动作或正在等待的具体反馈。
 - 只有明确未完成的多步骤工作、用户提出且尚未完成的请求、尚待回复/审核/验收的事项，才可设 should_continue=true。若助手已经完成请求，或对话只是自然收尾，必须设为 false。
@@ -3253,7 +3290,7 @@ ${openThreads}
       settings,
       model,
       // Keep the first attempt lean; give a parse-failure retry enough room to finish JSON.
-      maxTokens: attempt === 1 ? 900 : 2000,
+      maxTokens: attempt === 1 ? 1200 : 2200,
       messages: [{ role: 'user', content: `${prompt}${retryInstruction}` }],
       temperature: 0.2,
     });
@@ -3285,6 +3322,14 @@ async function recordMemoryJournalTurn({
   // but must not create background model calls when there is nothing to resume.
   if (!shouldAnalyzeNormally && !shouldAnalyzeMemoryJournalContinuation({ userText, existingContext })) return;
 
+  const recentHistory = sessionId && userMessageId
+    ? await loadRecentMemoryJournalContext(sessionId, userMessageId).catch(error => {
+      console.warn('[memory:journal] recent conversation context unavailable:', error.message);
+      return { text: '', sourceMessageIds: [] };
+    })
+    : { text: '', sourceMessageIds: [] };
+  existingContext.recentHistory = recentHistory.text;
+  existingContext.recentHistoryMessageIds = recentHistory.sourceMessageIds;
   const analysis = await analyzeMemoryJournalTurn({ settings, dateKey, userText, assistantText, existingContext });
   if (!analysis || typeof analysis !== 'object') {
     console.warn('[memory:journal] model returned no valid JSON analysis');
@@ -3320,7 +3365,14 @@ async function recordMemoryJournalTurn({
         importance: normalizedMark.importance,
         should_continue: normalizedMark.shouldContinue,
         should_remember: normalizedMark.shouldRemember,
-        metadata: { assistant_message_id: assistantMessageId ? String(assistantMessageId) : null },
+        metadata: {
+          assistant_message_id: assistantMessageId ? String(assistantMessageId) : null,
+          journal_version: 2,
+          ...(normalizedMark.eventChain ? { event_chain: normalizedMark.eventChain } : {}),
+          ...(Array.isArray(existingContext.recentHistoryMessageIds) && existingContext.recentHistoryMessageIds.length
+            ? { context_message_ids: existingContext.recentHistoryMessageIds }
+            : {}),
+        },
       });
       if (markError) persistenceErrors.push(`临时记忆: ${markError.message}`);
       else markStored = true;
@@ -5545,7 +5597,7 @@ app.patch('/memory-marks/:id', async (req, res) => {
     updates.status = status;
   }
   if (req.body?.summary !== undefined) {
-    const summary = compactLine(req.body.summary, 240);
+    const summary = compactLine(req.body.summary, 620);
     if (!summary) return res.status(400).json({ error: '内容不能为空' });
     updates.summary = summary;
   }

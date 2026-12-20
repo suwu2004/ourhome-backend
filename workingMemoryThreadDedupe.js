@@ -144,7 +144,7 @@ function uniqueStrings(values, limit = 12) {
 const MEMORY_VERSION_HISTORY_LIMIT = 8;
 
 function memoryVersionSnapshot(mark) {
-  const summary = String(mark?.summary || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+  const summary = String(mark?.summary || '').replace(/\s+/g, ' ').trim().slice(0, 620);
   if (!summary) return null;
   const metadata = mark?.metadata && typeof mark.metadata === 'object' ? mark.metadata : {};
   return {
@@ -153,6 +153,11 @@ function memoryVersionSnapshot(mark) {
     session_id: String(mark?.session_id || '').trim() || null,
     topic: String(mark?.topic || '').replace(/\s+/g, ' ').trim().slice(0, 80) || null,
     summary,
+    event_chain: mark?.metadata?.event_chain && typeof mark.metadata.event_chain === 'object'
+      ? Object.fromEntries(Object.entries(mark.metadata.event_chain)
+        .filter(([key, value]) => ['trigger', 'context', 'user_action', 'assistant_action', 'outcome', 'next_step'].includes(key) && String(value || '').trim())
+        .map(([key, value]) => [key, String(value).replace(/\s+/g, ' ').trim().slice(0, 180)]))
+      : null,
     recorded_at: String(mark?.updated_at || mark?.created_at || '').trim() || null,
   };
 }
