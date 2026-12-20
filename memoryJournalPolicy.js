@@ -38,8 +38,19 @@ function isExplicitOpenThread({ shouldContinue, userText, assistantText } = {}) 
     && ASSISTANT_PENDING_RE.test(assistant);
 }
 
+function normalizeMemoryEventChain(value = {}) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const fields = ['trigger', 'context', 'user_action', 'assistant_action', 'outcome', 'next_step'];
+  const chain = {};
+  for (const field of fields) {
+    const text = compact(value[field], 180);
+    if (text) chain[field] = text;
+  }
+  return Object.keys(chain).length ? chain : null;
+}
+
 function normalizeJournalMark(value = {}, context = {}) {
-  const summary = compact(value.summary, 240);
+  const summary = compact(value.summary, 620);
   const shouldRemember = Boolean(value.should_remember);
   // A model's "continue" flag is not sufficient. Only an explicitly unfinished,
   // actionable request or a concrete waiting/incomplete state remains open.
@@ -56,6 +67,7 @@ function normalizeJournalMark(value = {}, context = {}) {
     shouldContinue,
     shouldRemember,
     shouldStore: Boolean(summary) && shouldStore,
+    eventChain: normalizeMemoryEventChain(value.event_chain),
   };
 }
 
