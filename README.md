@@ -46,9 +46,11 @@ npx web-push generate-vapid-keys
 
 旧代码中曾出现过的私钥应视为已泄露，不能再使用。前端检测到公钥变化时会自动取消旧订阅并重新订阅。
 
-## 数据库
+## 数据库（历史初始化说明）
 
-新项目依次执行：
+> **重要：下方 11 条仅是早期手工初始化步骤，不是当前生产库的完整重建清单。** 线上还存在多批后续迁移，且历史 SQL 分布在多个目录。执行或恢复数据库前，必须先阅读 [远端迁移历史台账](./docs/REMOTE_MIGRATION_INVENTORY.md)。不要直接对生产库重跑这些脚本，也不要在历史未对齐前执行 `supabase db push`。
+
+新环境初始化时，下列步骤只能作为历史参考，不能替代完整 schema/迁移恢复：
 
 1. `database/ourhome_connections.sql`
 2. `database/ourhome_search_and_security.sql`
