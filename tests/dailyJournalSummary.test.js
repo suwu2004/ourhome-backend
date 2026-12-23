@@ -51,7 +51,7 @@ test('fallback summary is compact and never exposes internal per-turn markers', 
 
 test('nightly workflow persists a curated summary and includes it in completion', () => {
   assert.match(server, /async function upsertDailyDiarySummary/);
-  assert.match(server, /shouldReplaceDailySummary\(existing \|\| \{\}\)/);
+  assert.match(server, /shouldReplaceDailySummary\(existing \|\| \{\}, diary\.content \|\| ''\)/);
   assert.match(server, /from\('daily_summaries'\)\.upsert/);
   assert.match(server, /select\('summary, metadata'\)/);
   assert.match(server, /const completed = Boolean\(diaryId && moodId && summaryReady\)/);
