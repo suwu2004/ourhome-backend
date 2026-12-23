@@ -240,7 +240,7 @@ function proxySettingsBackgroundImages(body, { mediaProxyBase = DEFAULT_MEDIA_PR
   if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return body;
 
   let changed = false;
-  const base = String(mediaProxyBase).replace(/\\/+$/, '');
+  const base = String(mediaProxyBase).replace(/\/+$/, '');
   BACKGROUND_SETTING_KEYS.forEach(key => {
     const value = settings[key];
     if (typeof value !== 'string' || !value) return;
@@ -261,7 +261,7 @@ function proxySettingsBackgroundImages(body, { mediaProxyBase = DEFAULT_MEDIA_PR
   });
   return changed ? JSON.stringify(settings) : body;
 }
-function createPrivateUploadMiddleware({ signer, exportSigner = signer, bucket = DEFAULT_BUCKET }) {
+function createPrivateUploadMiddleware({ signer, exportSigner = signer, bucket = DEFAULT_BUCKET, mediaProxyBase = DEFAULT_MEDIA_PROXY_BASE }) {
   return function privateUploadMiddleware(req, res, next) {
     if (req.body && typeof req.body === 'object') canonicalizeUploadReferences(req.body, bucket);
 
