@@ -41,8 +41,10 @@ test('invalid counts are treated as unknown, not as an available quota', () => {
   assert.match(block, /不要调用 write_whisper/);
 });
 
-test('daily assistant whisper quota counts only standalone notes, not replies', () => {
+test('daily status scope stays consistent with the atomic category-wide database quota', () => {
   assert.ok(statusReaderSource.includes(".eq('category', '悄悄话')"));
   assert.ok(statusReaderSource.includes(".eq('author', '泽')"));
-  assert.ok(statusReaderSource.includes(".is('parent_id', null)"));
+  assert.ok(statusReaderSource.includes(".gte('created_at', day.start)"));
+  assert.ok(statusReaderSource.includes(".lt('created_at', day.end)"));
+  assert.doesNotMatch(statusReaderSource, /parent_id/);
 });
