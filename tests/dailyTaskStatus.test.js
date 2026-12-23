@@ -2,6 +2,13 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const serverSource = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+const statusReaderStart = serverSource.indexOf("async function readDailyAssistantWhisperStatus");
+const statusReaderEnd = serverSource.indexOf(String.fromCharCode(10) + '}' + String.fromCharCode(10), statusReaderStart) + 3;
+const statusReaderSource = statusReaderStart >= 0 && statusReaderEnd > statusReaderStart ? serverSource.slice(statusReaderStart, statusReaderEnd) : '';
 const { buildDailyTaskStatusBlock } = require('../dailyTaskStatus');
 
 test('already-written daily whisper is reported complete and explicitly suppresses another write', () => {
@@ -32,4 +39,10 @@ test('invalid counts are treated as unknown, not as an available quota', () => {
   const block = buildDailyTaskStatusBlock({ date: '2026-12-01', whisperCount: null });
   assert.match(block, /暂时无法核实/);
   assert.match(block, /不要调用 write_whisper/);
+});
+
+test('daily assistant whisper quota counts only standalone notes, not replies', () => {
+  assert.ok(statusReaderSource.includes(".eq('category', '悄悄话')"));
+  assert.ok(statusReaderSource.includes(".eq('author', '泽')"));
+  assert.ok(statusReaderSource.includes(".is('parent_id', null)"));
 });
