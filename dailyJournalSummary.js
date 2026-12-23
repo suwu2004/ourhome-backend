@@ -82,6 +82,15 @@ function parseScheduledDiaryResponse(replyText) {
   };
 }
 
+function sanitizeDiarySummaryForDisplay(summaryEntry, diaryEntry) {
+  if (!summaryEntry || !diaryEntry?.content) return summaryEntry;
+  if (!isDiarySummaryRedundant(summaryEntry.summary, diaryEntry.content)) return summaryEntry;
+  return {
+    ...summaryEntry,
+    summary: fallbackDiarySummary(diaryEntry.title, diaryEntry.content),
+  };
+}
+
 function shouldReplaceDailySummary(existing = {}) {
   if (!String(existing?.summary || '').trim()) return true;
   // The nightly Happiness Diary owns the polished day summary. It may replace a
@@ -95,5 +104,6 @@ module.exports = {
   fallbackDiarySummary,
   isDiarySummaryRedundant,
   parseScheduledDiaryResponse,
+  sanitizeDiarySummaryForDisplay,
   shouldReplaceDailySummary,
 };
