@@ -108,3 +108,13 @@ test('nightly diary replaces provisional chat summary but keeps an existing cura
   assert.equal(shouldReplaceDailySummary({ summary: '正式日记摘要', metadata: { source: 'daily_journal' } }), false);
   assert.equal(shouldReplaceDailySummary({ summary: '来源未知的摘要', metadata: { source: 'manual' } }), false);
 });
+
+test('nightly diary repairs a legacy saved summary that repeats the diary opening', () => {
+  const opening = '今天我们先把窗边的花整理好，又聊起了很多旧事。夜色慢慢落下来，心也跟着安静。';
+  const duplicate = { summary: opening, metadata: { source: 'daily_journal' } };
+  assert.equal(shouldReplaceDailySummary(duplicate, opening + '后来我们一起吃了晚饭。'), true);
+  assert.equal(shouldReplaceDailySummary({
+    summary: '忙碌的一天里，我们重新找到了彼此照顾节奏的办法。',
+    metadata: { source: 'daily_journal' },
+  }, opening + '后来我们一起吃了晚饭。'), false);
+});
