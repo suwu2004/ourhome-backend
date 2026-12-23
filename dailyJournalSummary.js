@@ -91,11 +91,17 @@ function sanitizeDiarySummaryForDisplay(summaryEntry, diaryEntry) {
   };
 }
 
-function shouldReplaceDailySummary(existing = {}) {
-  if (!String(existing?.summary || '').trim()) return true;
-  // The nightly Happiness Diary owns the polished day summary. It may replace a
-  // provisional chat-turn rollup, but must never overwrite a curated diary summary
-  // or an entry whose origin is unknown.
+function shouldReplaceDailySummary(existing = {}, diaryContent = '') {
+  const existingSummary = String(existing?.summary || '').trim();
+  if (!existingSummary) return true;
+
+  // Repair a legacy nightly summary if it merely repeats the diary's opening.
+  // This check intentionally outranks source metadata: old daily_journal summaries
+  // were sometimes saved before the opening-paragraph guard existed.
+  if (diaryContent && isDiarySummaryRedundant(existingSummary, diaryContent)) return true;
+
+  // The nightly Happiness Diary may replace a provisional chat-turn rollup, but
+  // otherwise preserves curated/manual summaries that are genuinely independent.
   return String(existing?.metadata?.source || '') === 'chat_turn';
 }
 

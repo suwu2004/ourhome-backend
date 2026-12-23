@@ -7056,7 +7056,7 @@ async function upsertDailyDiarySummary(day, diary, preferredSummary = '') {
     .eq('summary_date', day.date)
     .maybeSingle();
   if (existingError) throw existingError;
-  if (!shouldReplaceDailySummary(existing || {})) return true;
+  if (!shouldReplaceDailySummary(existing || {}, diary.content || '')) return true;
 
   const summary = String(preferredSummary || fallbackDiarySummary(diary.title, diary.content)).trim();
   if (!summary) throw new Error('幸福日记摘要为空');
