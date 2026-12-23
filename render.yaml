@@ -2,25 +2,46 @@ services:
   - type: web
     name: ourhome-backend
     runtime: node
+    plan: free
     buildCommand: npm ci
     startCommand: npm start
-    healthCheckPath: /
+    healthCheckPath: /health
     envVars:
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_KEY
         sync: false
-      - key: OURHOME_OBJECT_STORAGE_PRIMARY
-        value: supabase
-      - key: OURHOME_OSS_STORAGE_MODE
-        value: disabled
-      - key: CHAT_PHOTO_RETENTION_DAYS
-        value: "30"
       - key: APP_PASSWORD
         sync: false
       - key: APP_TOKEN_SECRET
-        generateValue: true
+        sync: false
+      - key: ANTHROPIC_API_BASE_URL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
       - key: JINA_API_KEY
         sync: false
+      - key: ALIYUN_OSS_ACCESS_KEY_ID
+        sync: false
+      - key: ALIYUN_OSS_ACCESS_KEY_SECRET
+        sync: false
+      - key: ALIYUN_OSS_BUCKET
+        sync: false
+      - key: ALIYUN_OSS_REGION
+        sync: false
+      - key: OURHOME_NEON_DATABASE_URL
+        sync: false
+      - key: OURHOME_NEON_FAILOVER_ENABLED
+        sync: false
+      - key: OURHOME_OSS_STORAGE_MODE
+        value: disabled
+      - key: OURHOME_THINKING_DIAGNOSTICS
+        sync: false
+      - key: NODE_OPTIONS
+        sync: false
+      - key: OURHOME_OBJECT_STORAGE_PRIMARY
+        value: supabase
+      - key: CHAT_PHOTO_RETENTION_DAYS
+        value: "30"
       - key: VAPID_SUBJECT
         value: mailto:ourhome@example.com
