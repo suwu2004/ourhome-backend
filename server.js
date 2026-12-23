@@ -3461,6 +3461,7 @@ async function readDailyAssistantWhisperStatus(day = shanghaiDayContext()) {
       .select('id', { count: 'exact', head: true })
       .eq('category', '悄悄话')
       .eq('author', '泽')
+      .is('parent_id', null)
       .gte('created_at', day.start)
       .lt('created_at', day.end);
     return { date: day.date, count: error ? null : Number(count || 0), error: error || null };
