@@ -1076,37 +1076,21 @@ async function executeActionTool(name, input) {
     const content = String(input.content || '').trim();
     if (!content) return { ok: false, error: '悄悄话内容不能为空。' };
 
-    // Assistant-initiated whispers are limited to one per China-calendar day.
-    // Manual writes from the app UI use their own path and are not affected.
-    const dailyWhisperStatus = await readDailyAssistantWhisperStatus();
-    const whispersToday = dailyWhisperStatus.count;
-    if (dailyWhisperStatus.error || whispersToday == null) {
-      console.error('[whisper-daily-limit] count failed: status unavailable');
-      return { ok: false, error: '暂时无法确认今天是否已经留过悄悄话，请稍后再试。' };
+    // Use the database's atomic daily-claim function. A read-then-insert
+    // sequence in the application is not safe under concurrent tool calls.
+    const { data, error } = await supabase.rpc('ourhome_write_daily_whisper', {
+      p_content: content,
+    });
+    if (error) {
+      console.error('[whisper-atomic-write] RPC failed:', error.message);
+      return { ok: false, error: '悄悄话暂时没有保存成功，请稍后再试。' };
     }
-    if ((whispersToday || 0) >= 1) {
-      return {
-        ok: false,
-        limit_reached: true,
-        message: '今天已经主动留过一条悄悄话了。把下一句好好留到明天，不要重复打扰。',
-      };
+    if (!data || typeof data !== 'object' || Array.isArray(data)
+      || typeof data.ok !== 'boolean') {
+      console.error('[whisper-atomic-write] RPC returned an invalid result');
+      return { ok: false, error: '暂时无法确认悄悄话是否保存成功，请稍后再试。' };
     }
-
-    const duplicateCheck = await findRecentActionDuplicate('letters', [
-      { column: 'category', value: '悄悄话' },
-      { column: 'author', value: '泽' },
-      { column: 'content', value: content },
-    ]);
-    if (duplicateCheck.error) {
-      console.error('[action-idempotency] whisper duplicate-check failed:', duplicateCheck.error.message);
-      return { ok: false, error: '暂时无法确认这条悄悄话是否已经保存，请稍后再试。' };
-    }
-    if (duplicateCheck.duplicate) return duplicateWriteResult('letter_id', duplicateCheck.duplicate);
-    const { data, error } = await supabase.from('letters')
-      .insert({ category: '悄悄话', author: '泽', content })
-      .select().single();
-    if (error) return { ok: false, error: error.message };
-    return { ok: true, letter_id: data.id, duplicate: false };
+    return data;
   }
   if (name === 'write_mood_note') {
     const date = String(input.date || '').trim();
