@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const { createClient } = require('@supabase/supabase-js');
 const { registerPrivateUploadCompatibility } = require('./privateUploads');
+const { createMediaProxyHandler } = require('./mediaProxy');
 const multer = require('multer');
 // Camera originals are often larger than the stored result. Accept one bounded
 // source image in memory, then compress it before either cloud destination sees it.
@@ -130,6 +131,9 @@ app.get('/health', (_req, res) => {
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 // Keep uploaded chat images private at rest; translate stable database URLs into expiring signed URLs only in API responses.
 registerPrivateUploadCompatibility(app, { supabase, bucket: UPLOAD_BUCKET });
+// Signed background images use this same-origin endpoint so mobile clients do not need direct Supabase Storage access.
+// The signed Supabase URL itself is the short-lived bearer credential; the handler strictly allowlists this project and bucket.
+app.get('/media-proxy', createMediaProxyHandler({ supabaseUrl: process.env.SUPABASE_URL, bucket: UPLOAD_BUCKET }));
 const { createNeonFailoverReplay } = require('./neonFailoverReplay');
 const { primaryFetch } = require('./neonFailoverFetchPatch');
 const failoverReplay = createNeonFailoverReplay({ fetchImpl: primaryFetch });
