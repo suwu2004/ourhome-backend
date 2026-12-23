@@ -5,6 +5,16 @@ const DEFAULT_OBJECT_CACHE_SECONDS = 30 * 24 * 60 * 60;
 const SIGNED_CACHE_SAFETY_MS = 5 * 60 * 1000;
 const STORAGE_QUOTA_COOLDOWN_MS = 60 * 1000;
 const UPLOAD_URL_RE = /https?:\/\/[^\s"'<>\\]+\/storage\/v1\/object\/(?:public|sign)\/uploads\/[^\s"'<>\\]+/g;
+const BACKGROUND_SETTING_KEYS = [
+  'bg_image_url',
+  'home_bg_day_image_url',
+  'home_bg_night_image_url',
+  'home_memo_bg_image_url',
+  'whisper_bg_image_url',
+];
+const DEFAULT_MEDIA_PROXY_BASE = process.env.OURHOME_MEDIA_PROXY_BASE
+  || 'https://extraordinary-praline-7f5873.netlify.app/api/media-proxy';
+
 
 function encodeStoragePath(path) {
   return String(path || '').split('/').map(segment => encodeURIComponent(segment)).join('/');
@@ -219,7 +229,39 @@ function requestPath(req) {
   return String(req?.originalUrl || req?.url || req?.path || '').split('?')[0];
 }
 
-function createPrivateUploadMiddleware({ signer, exportSigner = signer, bucket = DEFAULT_BUCKET }) {
+function proxySettingsBackgroundImages(body, { mediaProxyBase = DEFAULT_MEDIA_PROXY_BASE, bucket = DEFAULT_BUCKET } = {}) {
+  if (typeof body !== 'string' || !mediaProxyBase || !body.includes('/storage/v1/object/sign/')) return body;
+  let settings;
+  try {
+    settings = JSON.parse(body);
+  } catch {
+    return body;
+  }
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return body;
+
+  let changed = false;
+  const base = String(mediaProxyBase).replace(/\/+$/, '');
+  BACKGROUND_SETTING_KEYS.forEach(key => {
+    const value = settings[key];
+    if (typeof value !== 'string' || !value) return;
+    try {
+      const url = new URL(value);
+      const prefix = `/storage/v1/object/sign/${bucket}/`;
+      if (
+        url.protocol !== 'https:'
+        || !url.pathname.startsWith(prefix)
+        || !url.pathname.slice(prefix.length)
+        || !url.searchParams.has('token')
+      ) return;
+      settings[key] = `${base}?url=${encodeURIComponent(url.toString())}`;
+      changed = true;
+    } catch {
+      // Leave malformed or non-Storage background URLs untouched.
+    }
+  });
+  return changed ? JSON.stringify(settings) : body;
+}
+function createPrivateUploadMiddleware({ signer, exportSigner = signer, bucket = DEFAULT_BUCKET, mediaProxyBase = DEFAULT_MEDIA_PROXY_BASE }) {
   return function privateUploadMiddleware(req, res, next) {
     if (req.body && typeof req.body === 'object') canonicalizeUploadReferences(req.body, bucket);
 
@@ -241,7 +283,12 @@ function createPrivateUploadMiddleware({ signer, exportSigner = signer, bucket =
       }
       sending = true;
       responseSigner.signText(body, { force: forceRefresh })
-        .then(originalSend)
+        .then(signedBody => {
+          const responseBody = path === '/settings'
+            ? proxySettingsBackgroundImages(signedBody, { mediaProxyBase, bucket })
+            : signedBody;
+          originalSend(responseBody);
+        })
         .catch(error => {
           console.error('附件临时链接生成失败，继续返回原始引用:', error.message);
           originalSend(body);
@@ -279,5 +326,6 @@ module.exports = {
   installPrivateBucketGuard,
   installSignedUploadFetch,
   createPrivateUploadMiddleware,
+  proxySettingsBackgroundImages,
   registerPrivateUploadCompatibility,
 };

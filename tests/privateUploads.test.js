@@ -7,6 +7,7 @@ const {
   createUploadSigner,
   installPrivateBucketGuard,
   createPrivateUploadMiddleware,
+  proxySettingsBackgroundImages,
 } = require('../privateUploads');
 
 const PUBLIC_URL = 'https://demo.supabase.co/storage/v1/object/public/uploads/folder/%E8%80%81%E5%A9%86.png';
@@ -152,6 +153,51 @@ test('背景恢复请求会把强制刷新标记传给签名器', async () => {
   middleware(req, res, () => res.send(PUBLIC_URL));
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.deepEqual(received, { force: true });
+});
+
+
+
+test('settings API responses route private background images through Netlify while keeping avatars unchanged', async () => {
+  const signed = 'https://demo.supabase.co/storage/v1/object/sign/uploads/folder/background.jpg?token=one';
+  const proxyBase = 'https://extraordinary-praline-7f5873.netlify.app/api/media-proxy';
+  const signer = {
+    signText: async text => text.replaceAll(PUBLIC_URL, signed),
+  };
+  const middleware = createPrivateUploadMiddleware({ signer, mediaProxyBase: proxyBase });
+  const sent = [];
+  const req = { originalUrl: '/settings', body: {}, headers: {} };
+  const res = {
+    statusCode: 200,
+    send(body) { sent.push(body); return this; },
+  };
+
+  middleware(req, res, () => res.send(JSON.stringify({
+    bg_image_url: PUBLIC_URL,
+    home_bg_day_image_url: PUBLIC_URL,
+    home_memo_bg_image_url: null,
+    my_avatar_url: PUBLIC_URL,
+  })));
+  await new Promise(resolve => setTimeout(resolve, 10));
+
+  const output = JSON.parse(sent[0]);
+  assert.equal(output.bg_image_url, `${proxyBase}?url=${encodeURIComponent(signed)}`);
+  assert.equal(output.home_bg_day_image_url, `${proxyBase}?url=${encodeURIComponent(signed)}`);
+  assert.equal(output.home_memo_bg_image_url, null);
+  assert.equal(output.my_avatar_url, signed);
+});
+
+test('settings background URL proxy helper leaves public, unsigned, and external URLs alone', () => {
+  const signed = 'https://demo.supabase.co/storage/v1/object/sign/uploads/folder/background.jpg?token=one';
+  const output = JSON.parse(proxySettingsBackgroundImages(JSON.stringify({
+    bg_image_url: signed,
+    home_bg_day_image_url: PUBLIC_URL,
+    home_bg_night_image_url: 'https://images.example/night.jpg',
+    home_memo_bg_image_url: null,
+  }), { mediaProxyBase: 'https://netlify.example/api/media-proxy' }));
+  assert.equal(output.bg_image_url, `https://netlify.example/api/media-proxy?url=${encodeURIComponent(signed)}`);
+  assert.equal(output.home_bg_day_image_url, PUBLIC_URL);
+  assert.equal(output.home_bg_night_image_url, 'https://images.example/night.jpg');
+  assert.equal(output.home_memo_bg_image_url, null);
 });
 
 test('备份保持稳定附件引用，不写入即将过期的 token', async () => {
