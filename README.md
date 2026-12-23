@@ -78,7 +78,7 @@ npx web-push generate-vapid-keys
 
 ## Render 部署
 
-仓库根目录的 `render.yaml` 可以直接作为 Blueprint 使用。已有 Render 服务则在 Dashboard 中补齐 `.env.example` 对应变量，再部署当前提交。推荐顺序：
+仓库根目录的 `render.yaml` 可用于未来的 Render Blueprint，健康检查路径设为 `/health`。**当前生产服务尚未由 Blueprint 管理**，因此修改此文件不会自动改变线上配置。当前 Render Dashboard 的 Health Check Path 为空，需要在服务 Settings 中手动设为 `/health` 并保存；该端点已实测返回 `ok: true`。已有 Render 服务还需在 Dashboard 中补齐 `.env.example` 对应变量，再部署当前提交。推荐顺序：
 
 1. 先部署后端并确认根地址返回 `status: ok`。
 2. 再部署前端，并把前端 `VITE_BACKEND_URL` 指向这个 HTTPS 地址。
