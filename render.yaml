@@ -37,7 +37,7 @@ services:
       - key: ALIYUN_OSS_REGION
         sync: false
       - key: OURHOME_OSS_STORAGE_MODE
-        sync: false
+        value: disabled
       - key: OURHOME_OBJECT_STORAGE_PRIMARY
         value: supabase
       - key: CHAT_PHOTO_RETENTION_DAYS
