@@ -72,7 +72,7 @@ const {
   previousAttachmentLabel,
   latestImageMessageId,
 } = require('./attachmentContext');
-const { fallbackDiarySummary, parseScheduledDiaryResponse, shouldReplaceDailySummary } = require('./dailyJournalSummary');
+const { fallbackDiarySummary, parseScheduledDiaryResponse, sanitizeDiarySummaryForDisplay, shouldReplaceDailySummary } = require('./dailyJournalSummary');
 const { selectPendingLearningShare } = require('./luzePrivateRoomPatch');
 const { buildDailyTaskStatusBlock } = require('./dailyTaskStatus');
 const { buildTodayMemoryPromptBlock } = require('./memoryContextPresentation');
@@ -5549,14 +5549,27 @@ app.get('/memory-log', async (req, res) => {
 
     const nowDate = new Date();
     const now = nowDate.toISOString();
+    const diaryStart = new Date(`${startKey}T00:00:00.000+08:00`).toISOString();
+    const diaryEndDate = new Date(`${date}T00:00:00.000+08:00`);
+    diaryEndDate.setUTCDate(diaryEndDate.getUTCDate() + 1);
+    const diaryEnd = diaryEndDate.toISOString();
     // The 72-hour window is only a hot-context/dedupe window. Open work must remain
     // visible until explicitly resolved or archived, regardless of age.
-    const [{ data: summaries, error: summariesError }, { data: marks, error: marksError }, { data: historyMarks, error: historyError }] = await Promise.all([
+    const [{ data: summaries, error: summariesError }, { data: diaries, error: diariesError }, { data: marks, error: marksError }, { data: historyMarks, error: historyError }] = await Promise.all([
       supabase.from('daily_summaries')
         .select('*')
         .gte('summary_date', startKey)
         .lte('summary_date', date)
         .order('summary_date', { ascending: false }),
+      supabase.from('letters')
+        .select('id, title, content, created_at')
+        .eq('category', '幸福日记')
+        .eq('author', '泽')
+        .is('parent_id', null)
+        .gte('created_at', diaryStart)
+        .lt('created_at', diaryEnd)
+        .order('created_at', { ascending: false })
+        .limit(365),
       supabase.from('memory_marks')
         .select('*')
         .in('status', ['active', 'continued'])
@@ -5575,13 +5588,21 @@ app.get('/memory-log', async (req, res) => {
         .order('created_at', { ascending: false })
         .limit(200),
     ]);
-    const firstError = summariesError || marksError || historyError;
+    const firstError = summariesError || diariesError || marksError || historyError;
     if (firstError) return res.status(500).json({ error: firstError.message });
+
+    const diariesByDate = new Map((diaries || []).map(diary => [
+      shanghaiDateKeyFromTime(diary.created_at),
+      diary,
+    ]));
+    const displaySummaries = (summaries || []).map(summary => (
+      sanitizeDiarySummaryForDisplay(summary, diariesByDate.get(summary.summary_date))
+    ));
 
     res.json({
       date,
-      summaries: summaries || [],
-      todaySummary: (summaries || []).find(item => item.summary_date === date) || null,
+      summaries: displaySummaries,
+      todaySummary: displaySummaries.find(item => item.summary_date === date) || null,
       events: [],
       openMarks: marks || [],
       historyMarks: historyMarks || [],

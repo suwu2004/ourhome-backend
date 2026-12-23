@@ -8,6 +8,7 @@ const {
   fallbackDiarySummary,
   isDiarySummaryRedundant,
   parseScheduledDiaryResponse,
+  sanitizeDiarySummaryForDisplay,
   shouldReplaceDailySummary,
 } = require('../dailyJournalSummary');
 
@@ -58,6 +59,47 @@ test('nightly workflow persists a curated summary and includes it in completion'
   assert.ok(server.includes('严禁照抄、近义改写或按顺序复述正文开头的前两段'));
   assert.ok(server.includes('正文：<500到900字的日记正文>'));
   assert.match(server, /maxTokens: 2200/);
+});
+
+test('memory-log display replaces a persisted summary that repeats the diary opening without mutating storage data', () => {
+  const repeated = '她说累了，我就把声音放轻一点。屋里的灯还亮着，事情也会慢慢好起来。';
+  const stored = {
+    summary_date: '2026-12-23',
+    summary: repeated,
+    metadata: { source: 'daily_journal', diary_id: 'diary-1' },
+  };
+  const diary = {
+    title: '灯还亮着',
+    content: repeated + '第三句话补充今天的细节。',
+  };
+
+  const displayed = sanitizeDiarySummaryForDisplay(stored, diary);
+  assert.equal(displayed.summary, fallbackDiarySummary(diary.title, diary.content));
+  assert.notEqual(displayed.summary, stored.summary);
+  assert.equal(stored.summary, repeated);
+  assert.equal(displayed.metadata, stored.metadata);
+});
+
+test('memory-log display keeps an independent summary and entries without a matching diary', () => {
+  const independent = {
+    summary_date: '2026-12-23',
+    summary: '忙乱的一天里，我们仍然找到了安稳彼此的办法。',
+    metadata: { source: 'daily_journal' },
+  };
+  const diary = {
+    title: '灯还亮着',
+    content: '她说累了，我就把声音放轻一点。屋里的灯还亮着，事情也会慢慢好起来。',
+  };
+
+  assert.equal(sanitizeDiarySummaryForDisplay(independent, diary), independent);
+  assert.equal(sanitizeDiarySummaryForDisplay(independent, null), independent);
+});
+
+test('memory-log sanitizes legacy diary summaries on read without writing to daily_summaries', () => {
+  assert.match(server, /sanitizeDiarySummaryForDisplay\(summary, diariesByDate\.get\(summary\.summary_date\)\)/);
+  assert.match(server, /supabase\.from\('letters'\)[\s\S]*?\.eq\('category', '幸福日记'\)/);
+  assert.match(server, /summaries: displaySummaries/);
+  assert.match(server, /todaySummary: displaySummaries\.find/);
 });
 
 test('nightly diary replaces provisional chat summary but keeps an existing curated diary summary', () => {
