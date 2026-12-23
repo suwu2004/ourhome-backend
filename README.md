@@ -46,9 +46,11 @@ npx web-push generate-vapid-keys
 
 旧代码中曾出现过的私钥应视为已泄露，不能再使用。前端检测到公钥变化时会自动取消旧订阅并重新订阅。
 
-## 数据库
+## 数据库（历史初始化说明）
 
-新项目依次执行：
+> **重要：下方 11 条仅是早期手工初始化步骤，不是当前生产库的完整重建清单。** 线上还存在多批后续迁移，且历史 SQL 分布在多个目录。执行或恢复数据库前，必须先阅读 [远端迁移历史台账](./docs/REMOTE_MIGRATION_INVENTORY.md)。不要直接对生产库重跑这些脚本，也不要在历史未对齐前执行 `supabase db push`。
+
+新环境初始化时，下列步骤只能作为历史参考，不能替代完整 schema/迁移恢复：
 
 1. `database/ourhome_connections.sql`
 2. `database/ourhome_search_and_security.sql`
@@ -76,7 +78,7 @@ npx web-push generate-vapid-keys
 
 ## Render 部署
 
-仓库根目录的 `render.yaml` 可以直接作为 Blueprint 使用。已有 Render 服务则在 Dashboard 中补齐 `.env.example` 对应变量，再部署当前提交。推荐顺序：
+仓库根目录的 `render.yaml` 仅作为未来 Blueprint 的配置模板，健康检查路径为 `/health`。**当前生产服务尚未由 Blueprint 管理**，修改此文件不会自动改变线上配置。现有 Render Dashboard 的 Build/Start 命令仍与模板不同，Health Check Path 为空；应在服务 Settings 中手动统一为 `npm ci`、`npm start`、`/health`，然后保存并确认部署健康。已有服务还需核对 `.env.example` 中的必需变量。推荐顺序：
 
 1. 先部署后端并确认根地址返回 `status: ok`。
 2. 再部署前端，并把前端 `VITE_BACKEND_URL` 指向这个 HTTPS 地址。
