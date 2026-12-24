@@ -157,7 +157,7 @@ test('背景恢复请求会把强制刷新标记传给签名器', async () => {
 
 
 
-test('settings API responses route private background images through Netlify while keeping avatars unchanged', async () => {
+test('settings API responses route private backgrounds and chat avatars through Netlify', async () => {
   const signed = 'https://demo.supabase.co/storage/v1/object/sign/uploads/folder/background.jpg?token=one';
   const proxyBase = 'https://extraordinary-praline-7f5873.netlify.app/api/media-proxy';
   const signer = {
@@ -176,6 +176,7 @@ test('settings API responses route private background images through Netlify whi
     home_bg_day_image_url: PUBLIC_URL,
     home_memo_bg_image_url: null,
     my_avatar_url: PUBLIC_URL,
+    partner_avatar_url: PUBLIC_URL,
   })));
   await new Promise(resolve => setTimeout(resolve, 10));
 
@@ -183,10 +184,11 @@ test('settings API responses route private background images through Netlify whi
   assert.equal(output.bg_image_url, `${proxyBase}?url=${encodeURIComponent(signed)}`);
   assert.equal(output.home_bg_day_image_url, `${proxyBase}?url=${encodeURIComponent(signed)}`);
   assert.equal(output.home_memo_bg_image_url, null);
-  assert.equal(output.my_avatar_url, signed);
+  assert.equal(output.my_avatar_url, `${proxyBase}?url=${encodeURIComponent(signed)}`);
+  assert.equal(output.partner_avatar_url, `${proxyBase}?url=${encodeURIComponent(signed)}`);
 });
 
-test('settings background URL proxy helper leaves public, unsigned, and external URLs alone', () => {
+test('settings private image URL proxy helper leaves public, unsigned, and external URLs alone', () => {
   const signed = 'https://demo.supabase.co/storage/v1/object/sign/uploads/folder/background.jpg?token=one';
   const output = JSON.parse(proxySettingsBackgroundImages(JSON.stringify({
     bg_image_url: signed,
