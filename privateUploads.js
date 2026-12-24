@@ -5,7 +5,9 @@ const DEFAULT_OBJECT_CACHE_SECONDS = 30 * 24 * 60 * 60;
 const SIGNED_CACHE_SAFETY_MS = 5 * 60 * 1000;
 const STORAGE_QUOTA_COOLDOWN_MS = 60 * 1000;
 const UPLOAD_URL_RE = /https?:\/\/[^\s"'<>\\]+\/storage\/v1\/object\/(?:public|sign)\/uploads\/[^\s"'<>\\]+/g;
-const BACKGROUND_SETTING_KEYS = [
+const PRIVATE_IMAGE_SETTING_KEYS = [
+  'my_avatar_url',
+  'partner_avatar_url',
   'bg_image_url',
   'home_bg_day_image_url',
   'home_bg_night_image_url',
@@ -229,7 +231,7 @@ function requestPath(req) {
   return String(req?.originalUrl || req?.url || req?.path || '').split('?')[0];
 }
 
-function proxySettingsBackgroundImages(body, { mediaProxyBase = DEFAULT_MEDIA_PROXY_BASE, bucket = DEFAULT_BUCKET } = {}) {
+function proxySettingsPrivateImages(body, { mediaProxyBase = DEFAULT_MEDIA_PROXY_BASE, bucket = DEFAULT_BUCKET } = {}) {
   if (typeof body !== 'string' || !mediaProxyBase || !body.includes('/storage/v1/object/sign/')) return body;
   let settings;
   try {
@@ -241,7 +243,7 @@ function proxySettingsBackgroundImages(body, { mediaProxyBase = DEFAULT_MEDIA_PR
 
   let changed = false;
   const base = String(mediaProxyBase).replace(/\/+$/, '');
-  BACKGROUND_SETTING_KEYS.forEach(key => {
+  PRIVATE_IMAGE_SETTING_KEYS.forEach(key => {
     const value = settings[key];
     if (typeof value !== 'string' || !value) return;
     try {
@@ -256,7 +258,7 @@ function proxySettingsBackgroundImages(body, { mediaProxyBase = DEFAULT_MEDIA_PR
       settings[key] = `${base}?url=${encodeURIComponent(url.toString())}`;
       changed = true;
     } catch {
-      // Leave malformed or non-Storage background URLs untouched.
+      // Leave malformed or non-Storage private image URLs untouched.
     }
   });
   return changed ? JSON.stringify(settings) : body;
@@ -285,7 +287,7 @@ function createPrivateUploadMiddleware({ signer, exportSigner = signer, bucket =
       responseSigner.signText(body, { force: forceRefresh })
         .then(signedBody => {
           const responseBody = path === '/settings'
-            ? proxySettingsBackgroundImages(signedBody, { mediaProxyBase, bucket })
+            ? proxySettingsPrivateImages(signedBody, { mediaProxyBase, bucket })
             : signedBody;
           originalSend(responseBody);
         })
@@ -326,6 +328,7 @@ module.exports = {
   installPrivateBucketGuard,
   installSignedUploadFetch,
   createPrivateUploadMiddleware,
-  proxySettingsBackgroundImages,
+  proxySettingsPrivateImages,
+  proxySettingsBackgroundImages: proxySettingsPrivateImages,
   registerPrivateUploadCompatibility,
 };
