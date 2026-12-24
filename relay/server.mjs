@@ -3,6 +3,9 @@ import { Readable } from 'node:stream';
 
 const PORT = Number(process.env.PORT || 10000);
 const UPSTREAM_ORIGIN = 'https://ourhome-backend.onrender.com';
+// Chat generation can legitimately take several minutes. Keep this relay open
+// long enough to cover observed backend P99 waits plus retry/network overhead.
+const UPSTREAM_TIMEOUT_MS = 300_000;
 const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const HOP_BY_HOP = new Set([
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
@@ -71,7 +74,7 @@ const server = createServer(async (req, res) => {
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 180_000);
+  const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
   res.on('close', () => {
     if (!res.writableEnded) controller.abort();
   });
