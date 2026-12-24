@@ -1,4 +1,4 @@
-name: Keep OurHome backend warm
+name: Keep OurHome backend and relay warm
 
 on:
   schedule:
@@ -14,18 +14,36 @@ concurrency:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    # Two Free services can each need a cold start; allow bounded retries for both.
+    timeout-minutes: 6
     steps:
-      - name: Verify the backend readiness endpoint
+      - name: Verify backend and network relay readiness
         shell: bash
         run: |
           set -euo pipefail
           body="$(mktemp)"
           trap 'rm -f "$body"' EXIT
-          stats="$(curl --fail --silent --show-error --location \
-            --max-time 65 \
-            --retry 2 --retry-delay 3 --retry-all-errors \
-            --output "$body" --write-out 'HTTP %{http_code}, %{time_total}s' \
-            https://ourhome-backend.onrender.com/health)"
-          node -e 'const fs=require("node:fs"); const v=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(v.ok!==true || v.service!=="ourhome-backend") process.exit(1);' "$body"
-          echo "Backend readiness confirmed: $stats"
+
+          check_service() {
+            local label="$1"
+            local url="$2"
+            local expected_service="$3"
+            local stats
+
+            stats="$(curl --fail --silent --show-error --location \
+              --connect-timeout 15 --max-time 65 \
+              --retry 1 --retry-delay 3 --retry-all-errors \
+              --output "$body" --write-out 'HTTP %{http_code}, %{time_total}s' \
+              "$url")"
+
+            node -e 'const fs=require("node:fs"); const v=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(v.ok!==true || v.service!==process.argv[2]) { console.error("Unexpected readiness payload:", v); process.exit(1); }' "$body" "$expected_service"
+            echo "$label readiness confirmed: $stats"
+          }
+
+          check_service "Backend" \
+            "https://ourhome-backend.onrender.com/health" \
+            "ourhome-backend"
+
+          check_service "Network relay" \
+            "https://ourhome-network-relay.onrender.com/health" \
+            "ourhome-network-relay"
