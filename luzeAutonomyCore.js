@@ -70,14 +70,18 @@ function normalizeAutonomyChange(input = {}) {
   return change;
 }
 
+let supabaseClient = null;
+
 function getSupabase() {
+  if (supabaseClient) return supabaseClient;
   const url = String(process.env.SUPABASE_URL || '').trim();
   const key = String(process.env.SUPABASE_KEY || '').trim();
   if (!url || !key) throw new Error('Supabase 服务端连接未配置');
   const { createClient } = require('@supabase/supabase-js');
-  return createClient(url, key, {
+  supabaseClient = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  return supabaseClient;
 }
 
 function createAutonomyStateService(getClient = getSupabase) {
