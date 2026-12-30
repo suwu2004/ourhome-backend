@@ -25,12 +25,14 @@ test('proactive sends have an independent disable setting without disabling othe
   assert.match(migration, /proactive_messages_enabled boolean NOT NULL DEFAULT true/);
 });
 
-test('heartbeat avoids quiet hours and recent user activity before the model call', () => {
-  assert.match(server, /shouldSuppressProactiveMessage\(\{ now \}\)/);
-  assert.match(server, /\.eq\('role', 'user'\)[\s\S]{0,120}\.order\('created_at', \{ ascending: false \}\)/);
-  assert.match(server, /shouldSuppressProactiveMessage\(\{ now, lastUserMessageAt: latestUserMessage\?\.created_at \|\| null \}\)/);
-  const activityLookup = server.slice(server.indexOf('const { data: latestUserMessage'), server.indexOf('const { data: recentMsgs'));
-  assert.doesNotMatch(activityLookup, /\.eq\('session_id'/);
+test('heartbeat has no quiet-hours or recent-user-activity filter', () => {
+  const start = server.indexOf('async function runHeartbeatAutomation');
+  const end = server.indexOf("app.get('/heartbeat'", start);
+  const source = server.slice(start, end);
+  assert.doesNotMatch(source, /shouldSuppressProactiveMessage|latestUserMessage|activityGate|quietGate|recent user activity lookup failed/);
+  assert.match(source, /const gapHours = settings\?\.next_auto_gap_hours/);
+  assert.match(source, /const newGap = 3 \+ Math\.random\(\) \* 5/);
+  assert.match(source, /const result = await callClaude/);
 });
 
 test('heartbeat requires an explicit send decision and never pushes a model skip', () => {
