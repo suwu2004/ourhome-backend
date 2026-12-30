@@ -102,6 +102,12 @@ const { loadVisibleHistoryCandidates, loadRecentVisibleHistory } = require('./ch
 const { selectChatTools } = require('./chatToolRouter');
 const { normalizeExplicitMemorySummary, isExactMemoryDuplicate } = require('./explicitMemorySave');
 const { projectBackgroundPersona } = require('./backgroundPersona');
+const { loadAutonomyPromptBlock } = require('./luzeAutonomyCore');
+const {
+  shouldSuppressProactiveMessage,
+  parseProactiveDecision,
+  buildProactiveDecisionPrompt,
+} = require('./luzeAutonomyBackground');
 const { cheapestModel, AUTOMATION_HEARTBEAT_PURPOSE, SESSION_SUMMARY_AUTO_PURPOSE } = require('./nonChatBudgetPatch');
 const {
   extractThinkingText,
@@ -4969,11 +4975,15 @@ app.patch('/settings', async (req, res) => {
     'font_style', 'vault_phrase_mode', 'selected_model',
     'calendar_day_colors',
     'daily_journal_enabled', 'daily_journal_time', 'diary_paper_style',
+    'proactive_messages_enabled',
   ]);
   try {
     const updates = Object.fromEntries(Object.entries(req.body || {}).filter(([key]) => allowed.has(key)));
     if (updates.daily_journal_enabled !== undefined && typeof updates.daily_journal_enabled !== 'boolean') {
       return res.status(400).json({ error: '自动补写开关格式不正确' });
+    }
+    if (updates.proactive_messages_enabled !== undefined && typeof updates.proactive_messages_enabled !== 'boolean') {
+      return res.status(400).json({ error: '主动消息开关格式不正确' });
     }
     if (updates.min_reply_chars !== undefined) {
       const minimum = Number(updates.min_reply_chars);
@@ -7331,11 +7341,12 @@ async function maybeAutoWriteLetter(settings, now) {
 
     const prompt = `这是你们最近的聊天记录：\n${transcript}\n\n现在是：${nowShanghaiStr()}\n\n这一刻，你（陆泽）自己想起了一件事、一种心情，想不想写一篇"幸福日记"记下来？完全由你自己决定，不是任何人叫你写的，不是每次都要写。\n\n如果想写，严格按这个格式输出，不要有任何多余文字：\n标题：<不超过12字>\n\n<500到900字的日记正文，第一人称，自然真实，像深夜写下的完整私人记录，有回想、感受和自然收束，不用署名落款>\n\n如果现在不太想写，就只输出一行：\n不写`;
 
+    const autonomyBlock = await loadAutonomyPromptBlock();
     const result = await callClaude({
       settings,
       model: settings?.selected_model || 'claude-sonnet-4-5-20250929-thinking',
       maxTokens: 1600,
-      system: projectBackgroundPersona(settings?.system_prompt, '自主幸福日记'),
+      system: `${projectBackgroundPersona(settings?.system_prompt, '自主幸福日记')}\n\n${autonomyBlock}`,
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.9,
       purpose: 'happiness-diary',
@@ -7390,6 +7401,11 @@ async function runHeartbeatAutomation() {
   const dailyHomeMemo = await maybeWriteDailyHomeMemo(settings, now);
   await maybeAutoWriteLetter(settings, now);
 
+  // The proactive chat switch is independent from daily diaries and scheduled reminders.
+  if (settings?.proactive_messages_enabled === false) {
+    return { sent: false, reason: 'disabled', dailyHomeMemo, schedulePushes };
+  }
+
   const lastAt = settings?.last_auto_message_at ? new Date(settings.last_auto_message_at) : null;
   const gapHours = settings?.next_auto_gap_hours;
 
@@ -7402,6 +7418,12 @@ async function runHeartbeatAutomation() {
   const elapsedHours = (now - lastAt) / (1000 * 60 * 60);
   if (elapsedHours < gapHours) return { sent: false, reason: 'not due yet', elapsedHours, gapHours, dailyHomeMemo, schedulePushes };
 
+  // A quiet-hours gate avoids even making a background model request overnight.
+  const quietGate = shouldSuppressProactiveMessage({ now });
+  if (quietGate.suppressed) {
+    return { sent: false, reason: quietGate.reason, dailyHomeMemo, schedulePushes };
+  }
+
   // Reuse the existing heartbeat completion to share a fresh curiosity finding.
   // No extra provider request is made for proactive sharing.
   const learningShare = await loadPendingLearningShare();
@@ -7409,24 +7431,51 @@ async function runHeartbeatAutomation() {
   const target = (sessions || []).find(s => s.name === '日常') || (sessions || [])[0];
   if (!target) return { sent: false, reason: 'no session', dailyHomeMemo, schedulePushes };
 
+  const { data: latestUserMessage, error: latestUserMessageError } = await supabase.from('messages')
+    .select('created_at')
+    .eq('session_id', target.id)
+    .eq('role', 'user')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (latestUserMessageError) {
+    console.warn('[heartbeat] recent user activity lookup failed:', latestUserMessageError.message);
+    return { sent: false, reason: 'activity_lookup_failed', dailyHomeMemo, schedulePushes };
+  }
+  const activityGate = shouldSuppressProactiveMessage({ now, lastUserMessageAt: latestUserMessage?.created_at || null });
+  if (activityGate.suppressed) {
+    return { sent: false, reason: activityGate.reason, dailyHomeMemo, schedulePushes };
+  }
+
   const { data: recentMsgs } = await supabase.from('messages').select('role, content')
     .eq('session_id', target.id).order('created_at', { ascending: false }).limit(5);
   const transcript = (recentMsgs || []).reverse()
     .map(m => `${m.role === 'user' ? '叶檀' : '陆泽'}：${(m.content || '').slice(0, 200)}`).join('\n') || '（最近没有聊天记录）';
 
-  const systemPrompt = `${projectBackgroundPersona(settings?.system_prompt, '主动问候')}\n\n${timeAwarenessPromptBlock(now)}`;
+  const autonomyBlock = await loadAutonomyPromptBlock();
+  const systemPrompt = `${projectBackgroundPersona(settings?.system_prompt, '主动问候')}\n\n${autonomyBlock}\n\n${timeAwarenessPromptBlock(now)}`;
   const temperature = settings?.temperature || 0.8;
-  const learningShareBlock = learningShare
-    ? `\\n\\n【你最近主动探索到的一条新发现｜这次请自然分享给叶檀】\\n主题：${learningShare.title || learningShare.source_title || '一条新发现'}\\n你整理出的事实：${learningShare.share_candidate}\\n来源标题：${learningShare.source_title || '原始资料'}\\n来源链接：${learningShare.source_url}\\n请用你自己的口吻解释这条发现为什么有意思，可以联系生活或提出自己的看法，但只能说资料支持的内容，不要编造亲身经历，不要把它写成学习报告。把新发现自然地带进这次主动消息，并在最后另起一行附上“资料来源：${learningShare.source_url}”。`
-    : '';
-  const prompt = `这是你们最近的聊天记录：\\n${transcript}${learningShareBlock}\\n\\n这不是叶檀刚发来的消息，而是自动心跳提醒你：如果确实过了一段时间没说话，你可以主动敲门。写一段自然、像你自己突然想和她分享的消息。若上面有一条新发现，优先把它分享出来，不要只发一句想念；若没有新发现，可以提一件最近聊过的具体事情，或者直接表达思念。不要解释“系统/心跳/定时器”，不要署名落款。`;
+  const prompt = buildProactiveDecisionPrompt({
+    transcript,
+    learningShare,
+    nowText: nowShanghaiStr(),
+  });
 
   let replyText = '';
   try {
-    const result = await callClaude({ settings, model: settings?.selected_model || 'claude-sonnet-4-5-20250929-thinking', maxTokens: 400, system: systemPrompt, messages: [{ role: 'user', content: prompt }], temperature, purpose: AUTOMATION_HEARTBEAT_PURPOSE });
-    replyText = extractText(result).trim();
-    if (learningShare && replyText && !replyText.includes(learningShare.source_url)) {
-      replyText = `${replyText}\\n\\n资料来源：${learningShare.source_url}`;
+    const result = await callClaude({ settings, model: settings?.selected_model || 'claude-sonnet-4-5-20250929-thinking', maxTokens: 600, system: systemPrompt, messages: [{ role: 'user', content: prompt }], temperature, purpose: AUTOMATION_HEARTBEAT_PURPOSE });
+    const decision = parseProactiveDecision(extractText(result));
+    if (decision.decision !== 'send') {
+      const newGap = 3 + Math.random() * 5;
+      const { error: scheduleError } = await supabase.from('settings')
+        .update({ last_auto_message_at: now.toISOString(), next_auto_gap_hours: newGap })
+        .eq('session_id', 'global');
+      if (scheduleError) console.warn('[heartbeat] skipped-message schedule update failed:', scheduleError.message);
+      return { sent: false, reason: decision.reason, nextGapHours: newGap, dailyHomeMemo, schedulePushes };
+    }
+    replyText = decision.content;
+    if (learningShare?.source_url && !replyText.includes(learningShare.source_url)) {
+      replyText = `${replyText}\n\n资料来源：${learningShare.source_url}`;
     }
   } catch (apiErr) {
     console.log('relay错误:', apiErr.message);
@@ -7467,7 +7516,10 @@ async function runHeartbeatAutomation() {
   });
 
   const newGap = 3 + Math.random() * 5;
-  await supabase.from('settings').update({ last_auto_message_at: now.toISOString(), next_auto_gap_hours: newGap }).eq('session_id', 'global');
+  const { error: scheduleError } = await supabase.from('settings')
+    .update({ last_auto_message_at: now.toISOString(), next_auto_gap_hours: newGap })
+    .eq('session_id', 'global');
+  if (scheduleError) console.warn('[heartbeat] next-message schedule update failed:', scheduleError.message);
 
   return { sent: true, content: replyText, messageId: insertedMessage.id, sessionId: target.id, nextGapHours: newGap, push, dailyHomeMemo, schedulePushes };
 }
