@@ -7433,7 +7433,6 @@ async function runHeartbeatAutomation() {
 
   const { data: latestUserMessage, error: latestUserMessageError } = await supabase.from('messages')
     .select('created_at')
-    .eq('session_id', target.id)
     .eq('role', 'user')
     .order('created_at', { ascending: false })
     .limit(1)
