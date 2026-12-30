@@ -29,6 +29,8 @@ test('heartbeat avoids quiet hours and recent user activity before the model cal
   assert.match(server, /shouldSuppressProactiveMessage\(\{ now \}\)/);
   assert.match(server, /\.eq\('role', 'user'\)[\s\S]{0,120}\.order\('created_at', \{ ascending: false \}\)/);
   assert.match(server, /shouldSuppressProactiveMessage\(\{ now, lastUserMessageAt: latestUserMessage\?\.created_at \|\| null \}\)/);
+  const activityLookup = server.slice(server.indexOf('const { data: latestUserMessage'), server.indexOf('const { data: recentMsgs'));
+  assert.doesNotMatch(activityLookup, /\.eq\('session_id'/);
 });
 
 test('heartbeat requires an explicit send decision and never pushes a model skip', () => {
