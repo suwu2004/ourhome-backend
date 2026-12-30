@@ -9,6 +9,12 @@ const {
   buildAutonomyPromptBlock,
 } = require('../luzeAutonomyCore');
 
+const {
+  MARKER,
+  appendSystemBlock,
+  patchMainChatBody,
+} = require('../luzeAutonomyCorePatch');
+
 test('autonomy tool exposes only bounded persona-continuity actions', () => {
   assert.equal(AUTONOMY_STATE_TOOL.name, TOOL_NAME);
   assert.deepEqual(AUTONOMY_STATE_TOOL.input_schema.properties.action.enum, ['add', 'update', 'complete', 'forget']);
@@ -57,3 +63,19 @@ test('rendering includes only active supported records and caps the amount of pr
   assert.doesNotMatch(rendered, /已结束的话题|不支持类型/);
 });
 
+
+test('system injection is idempotent and leaves non-Main-Chat prompts untouched', () => {
+  const base = '【回复长度】\n目标自然篇幅\n【OurHome 房间与入口认知（事实规则）】';
+  const first = appendSystemBlock(base, '【陆泽的自主性与对话连续性 v1】\n保持独立判断');
+  const second = appendSystemBlock(first, '【陆泽的自主性与对话连续性 v1】\n保持独立判断');
+  assert.equal(first.split(MARKER).length - 1, 1);
+  assert.equal(second, first);
+
+  const mainBody = { system: base, messages: [{ role: 'user', content: '宝宝' }] };
+  const patched = patchMainChatBody(mainBody, '【陆泽的自主性与对话连续性 v1】\n保持独立判断');
+  assert.notEqual(patched, mainBody);
+  assert.match(patched.system, /保持独立判断/);
+
+  const unrelated = { system: 'a different task', messages: [{ role: 'user', content: 'hello' }] };
+  assert.equal(patchMainChatBody(unrelated, 'should not be added'), unrelated);
+});
