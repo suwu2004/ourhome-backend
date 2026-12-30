@@ -9,14 +9,21 @@ const names = [
   'read_music_room', 'search_music', 'add_music_track', 'control_music_room',
   'read_reading_room', 'write_reading_note', 'read_toybox_room', 'start_toybox_game',
   'read_drawing_room', 'create_drawing', 'delete_drawing',
-  'read_luze_private_room', 'web_search', 'mcp_12345678_weather',
+  'read_luze_private_room', 'web_search', 'mcp_12345678_weather', 'update_luze_autonomy_state',
 ];
 const tools = names.map(name => ({ name, description: name, input_schema: { type: 'object', properties: {} } }));
 const selectedNames = text => selectChatTools(tools, text).map(tool => tool.name);
-const routedNames = text => selectedNames(text).filter(name => name !== 'write_whisper');
+const routedNames = text => selectedNames(text).filter(name => !['write_whisper', 'update_luze_autonomy_state'].includes(name));
 
 test('普通聊天不再携带几十个无关工具定义', () => {
-  assert.deepEqual(selectedNames('宝贝抱抱，今天想你了'), ['write_whisper']);
+  assert.deepEqual(selectedNames('宝贝抱抱，今天想你了'), ['write_whisper', 'update_luze_autonomy_state']);
+});
+
+test('普通聊天也保留陆泽自己的连续性工具，但不会因此打开其他房间工具', () => {
+  const selected = selectedNames('我今天只想说一句话');
+  assert.ok(selected.includes('update_luze_autonomy_state'));
+  assert.ok(!selected.includes('read_cat_vault'));
+  assert.ok(!selected.includes('read_music_room'));
 });
 
 test('只为明确房间意图开放对应工具组', () => {

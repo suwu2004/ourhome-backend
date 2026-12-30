@@ -95,9 +95,10 @@ function selectChatTools(tools, routingContext) {
     return tools.filter(tool => selected.has(tool?.name));
   }
 
-  // Keep initiative lightweight: ordinary chat may leave a note, while reading
-  // and deleting letters still require an explicit room-related intent.
+  // Keep lightweight initiative available during ordinary chat. The model decides
+  // whether any action is useful; availability does not require using the tool.
   selected.add('write_whisper');
+  selected.add('update_luze_autonomy_state');
 
   if (CHAT_HISTORY_RE.test(text)) {
     selected.add('search_chat_history');

@@ -17,7 +17,7 @@ test('node server.js loads the canonical runtime bootstrap and core stability gu
     'chatIdempotencyPatch', 'supabaseQuotaCircuitPatch', 'neonFailoverFetchPatch',
     'modelTokenLimitPatch', 'thinkingTransportPatch', 'apiUsageAuditPatch',
     'nonChatBudgetPatch', 'backgroundAiCostGuardPatch', 'modelCallSingleflightPatch',
-    'chatPromptCleanupPatch', 'chatToolEconomyPatch', 'chatHistorySearchResiliencePatch',
+    'chatPromptCleanupPatch', 'chatToolEconomyPatch', 'chatHistorySearchResiliencePatch', 'luzeAutonomyCorePatch',
   ]) assert.ok(indexOfRequire(name) >= 0, `missing ${name}`);
 });
 
@@ -47,6 +47,12 @@ test('runtime ordering keeps provider guards ahead of feature-specific routes', 
   assert.ok(background < singleflight);
   assert.ok(token < thinking);
   assert.ok(thinking < audit);
+});
+
+test('Luze autonomy core is the final prompt-context layer after session-summary maintenance', () => {
+  const summary = indexOfRequire('sessionSummaryEconomyPatch');
+  const autonomy = indexOfRequire('luzeAutonomyCorePatch');
+  assert.ok(summary >= 0 && autonomy > summary);
 });
 
 test('direct startup keeps Chat, Theater, Toybox, Drawing and private-room routes wired', () => {
