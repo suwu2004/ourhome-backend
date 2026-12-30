@@ -86,6 +86,8 @@ const files = Object.freeze([
   "drawingRoutePatch.js",
   "drawingAssistant.js",
   "luzePrivateRoomPatch.js",
+  "luzeAutonomyCore.js",
+  "luzeAutonomyCorePatch.js",
   "luzeDoorCostGuardPatch.js",
   "intimacyFlowSupport.js",
   "intimacyFlowAutonomyPatch.js",
@@ -125,6 +127,7 @@ const files = Object.freeze([
   "runtimePatchRegistry.js",
   "tests/runtimePatchRegistry.test.js",
   "tests/gameMcpPolicy.test.js",
+  "tests/luzeAutonomyCore.test.js",
   "scripts/check-source.mjs"
 ]);
 
