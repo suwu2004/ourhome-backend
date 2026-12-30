@@ -3,6 +3,7 @@ const net = require('net');
 const { normalizeMcpInputSchema, mergeMcpSchemaDiagnostics } = require('./mcpSchema');
 const { selectChatTools, chatNeedsRemoteTools, chatNeedsGameTools } = require('./chatToolRouter');
 const { filterGameMcpTools, canCallGameMcpTool, isSupportedGameEndpoint } = require('./gameMcpPolicy');
+const { AUTONOMY_STATE_TOOL, handleAutonomyStateTool } = require('./luzeAutonomyCore');
 
 const MCP_VERSION = '2025-11-25';
 const SUPPORTED_MCP_VERSIONS = new Set(['2025-11-25', '2025-06-18', '2025-03-26']);
@@ -281,6 +282,13 @@ function createIntegrationManager(runtimeConfig) {
     const handlers = hasRoutingContext
       ? new Map([...allLocalHandlers].filter(([name]) => selectedNames.has(name)))
       : new Map(allLocalHandlers);
+
+    // Main Chat gets one small local tool for maintaining the persona's own continuity.
+    // It is deliberately absent from background/mail calls that do not carry routing context.
+    if (hasRoutingContext) {
+      tools.push(AUTONOMY_STATE_TOOL);
+      handlers.set(AUTONOMY_STATE_TOOL.name, handleAutonomyStateTool);
+    }
 
     // 普通 Chat 不需要查询 service_connections，也不需要唤醒远程 MCP。
     // 一旦最近四条消息出现实时/联网意图，仍完整开放已配置的远程工具。
