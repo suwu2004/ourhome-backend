@@ -20,7 +20,11 @@ Do not put user health, financial, political, identity, credential, location, or
 
 ## Enablement
 
-Apply supabase/migrations/20261231120000_luze_autonomy_core.sql before deploying the backend change. The prompt layer fails open to an empty state if the table is unavailable, so a missing migration does not block normal chat. The state tool returns a clear failure and must not be described as successful when the table is unavailable.
+The production migrations are recorded under their applied Supabase versions:
+- supabase/migrations/20261230165249_luze_autonomy_core.sql
+- supabase/migrations/20261230165256_add_proactive_messages_enabled.sql
+
+The prompt layer fails open to an empty state if the table is unavailable, so a missing migration does not block normal chat. The state tool returns a clear failure and must not be described as successful when the table is unavailable.
 
 ## Validation
 
@@ -32,10 +36,9 @@ The existing heartbeat now receives the same persona continuity block as Main Ch
 
 The existing randomized 3–8 hour cadence is retained without quiet hours or a cooldown after recent messages. The decision prompt favors sending a natural thought, unfinished topic, personal viewpoint, discovery, or warm greeting instead of waiting for a major event. This change reuses the current heartbeat and its existing low-cost background model route; it does not add a scheduler or a second model call.
 
-The new settings field \`proactive_messages_enabled\` controls only unsolicited chat messages. Turning it off does not disable scheduled reminders, daily home memos, or the autonomous diary. The additive migration \`20261231130000_add_proactive_messages_enabled.sql\` defaults this field to true for existing installs. The setting is returned by the existing settings endpoint and can be changed from the frontend.
+The new settings field `proactive_messages_enabled` controls only unsolicited chat messages. Turning it off does not disable scheduled reminders, daily home memos, or the autonomous diary. The additive migration defaults this field to true for existing installs. The setting is returned by the existing settings endpoint and can be changed from the frontend.
 
-Apply both migrations before deploying the backend. No migration is executed by this pull request.
-
+Both migrations have already been applied to the production Supabase project. The pull request contains the matching versioned migration files and does not execute migrations itself.
 
 ## Contact preference update
 
