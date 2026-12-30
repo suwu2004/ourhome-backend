@@ -38,6 +38,6 @@ test('heartbeat requires an explicit send decision and never pushes a model skip
   assert.match(source, /parseProactiveDecision\(extractText\(result\)\)/);
   assert.match(source, /if \(decision\.decision !== 'send'\)/);
   assert.ok(source.indexOf("if (decision.decision !== 'send')") < source.indexOf(".insert({ session_id: target.id, role: 'assistant'"));
-  assert.ok(source.indexOf("if (decision.decision !== 'send')") < source.indexOf('sendPushToAll'));
+  assert.ok(source.indexOf("if (decision.decision !== 'send')") < source.indexOf("sendPushToAll('陆泽'"));
   assert.equal((source.match(/await callClaude\(/g) || []).length, 1);
 });
