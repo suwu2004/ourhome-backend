@@ -7,7 +7,7 @@ const path = require('node:path');
 
 const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const migration = fs.readFileSync(
-  path.join(__dirname, '..', 'supabase', 'migrations', '20261231130000_add_proactive_messages_enabled.sql'),
+  path.join(__dirname, '..', 'supabase', 'migrations', '20261230165256_add_proactive_messages_enabled.sql'),
   'utf8',
 );
 
