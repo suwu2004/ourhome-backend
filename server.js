@@ -103,11 +103,7 @@ const { selectChatTools } = require('./chatToolRouter');
 const { normalizeExplicitMemorySummary, isExactMemoryDuplicate } = require('./explicitMemorySave');
 const { projectBackgroundPersona } = require('./backgroundPersona');
 const { loadAutonomyPromptBlock } = require('./luzeAutonomyCore');
-const {
-  shouldSuppressProactiveMessage,
-  parseProactiveDecision,
-  buildProactiveDecisionPrompt,
-} = require('./luzeAutonomyBackground');
+const { parseProactiveDecision, buildProactiveDecisionPrompt } = require('./luzeAutonomyBackground');
 const { cheapestModel, AUTOMATION_HEARTBEAT_PURPOSE, SESSION_SUMMARY_AUTO_PURPOSE } = require('./nonChatBudgetPatch');
 const {
   extractThinkingText,
@@ -7418,33 +7414,12 @@ async function runHeartbeatAutomation() {
   const elapsedHours = (now - lastAt) / (1000 * 60 * 60);
   if (elapsedHours < gapHours) return { sent: false, reason: 'not due yet', elapsedHours, gapHours, dailyHomeMemo, schedulePushes };
 
-  // A quiet-hours gate avoids even making a background model request overnight.
-  const quietGate = shouldSuppressProactiveMessage({ now });
-  if (quietGate.suppressed) {
-    return { sent: false, reason: quietGate.reason, dailyHomeMemo, schedulePushes };
-  }
-
   // Reuse the existing heartbeat completion to share a fresh curiosity finding.
   // No extra provider request is made for proactive sharing.
   const learningShare = await loadPendingLearningShare();
   const { data: sessions } = await supabase.from('sessions').select('*').order('updated_at', { ascending: false });
   const target = (sessions || []).find(s => s.name === '日常') || (sessions || [])[0];
   if (!target) return { sent: false, reason: 'no session', dailyHomeMemo, schedulePushes };
-
-  const { data: latestUserMessage, error: latestUserMessageError } = await supabase.from('messages')
-    .select('created_at')
-    .eq('role', 'user')
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (latestUserMessageError) {
-    console.warn('[heartbeat] recent user activity lookup failed:', latestUserMessageError.message);
-    return { sent: false, reason: 'activity_lookup_failed', dailyHomeMemo, schedulePushes };
-  }
-  const activityGate = shouldSuppressProactiveMessage({ now, lastUserMessageAt: latestUserMessage?.created_at || null });
-  if (activityGate.suppressed) {
-    return { sent: false, reason: activityGate.reason, dailyHomeMemo, schedulePushes };
-  }
 
   const { data: recentMsgs } = await supabase.from('messages').select('role, content')
     .eq('session_id', target.id).order('created_at', { ascending: false }).limit(5);
