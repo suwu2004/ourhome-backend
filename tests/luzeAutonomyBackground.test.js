@@ -4,29 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
-  shanghaiHour,
-  shouldSuppressProactiveMessage,
   parseProactiveDecision,
   buildProactiveDecisionPrompt,
-  RECENT_USER_COOLDOWN_MS,
 } = require('../luzeAutonomyBackground');
-
-test('quiet hours use the OurHome Beijing clock and allow the boundary hours', () => {
-  assert.equal(shanghaiHour('2026-12-31T23:59:00+08:00'), 23);
-  assert.equal(shouldSuppressProactiveMessage({ now: '2026-12-31T07:59:00+08:00' }).reason, 'quiet_hours');
-  assert.equal(shouldSuppressProactiveMessage({ now: '2026-12-31T08:00:00+08:00' }).suppressed, false);
-  assert.equal(shouldSuppressProactiveMessage({ now: '2026-12-31T21:59:00+08:00' }).suppressed, false);
-  assert.equal(shouldSuppressProactiveMessage({ now: '2026-12-31T22:00:00+08:00' }).reason, 'quiet_hours');
-});
-
-test('recent user activity suppresses a proactive message for 90 minutes', () => {
-  const now = new Date('2026-12-31T12:00:00+08:00');
-  const recent = new Date(now.getTime() - RECENT_USER_COOLDOWN_MS + 1000);
-  const old = new Date(now.getTime() - RECENT_USER_COOLDOWN_MS - 1000);
-  assert.equal(shouldSuppressProactiveMessage({ now, lastUserMessageAt: recent }).reason, 'recent_user_activity');
-  assert.equal(shouldSuppressProactiveMessage({ now, lastUserMessageAt: old }).suppressed, false);
-  assert.equal(shouldSuppressProactiveMessage({ now, lastUserMessageAt: 'not-a-date' }).reason, 'unknown_user_activity_time');
-});
 
 test('proactive decision parser accepts only a concrete send payload', () => {
   assert.deepEqual(parseProactiveDecision('{"decision":"send","content":"我还想和你聊聊那本书。"}'), {
@@ -44,16 +24,16 @@ test('proactive decision parser accepts only a concrete send payload', () => {
   assert.equal(parseProactiveDecision('{"decision":"send","content":"valid"} 后面还有字').decision, 'skip');
 });
 
-test('autonomous prompt explicitly encourages skipping empty or repetitive messages', () => {
+test('autonomous proactive prompt favors reaching out when there is a natural thought', () => {
   const prompt = buildProactiveDecisionPrompt({
     transcript: '叶檀：宝宝。\n陆泽：怎么啦。',
     learningShare: { title: '一条材料', share_candidate: '事实内容', source_url: 'https://example.com/source' },
     nowText: '2026年12月31日 12:00',
   });
-  assert.match(prompt, /主动敲门/);
-  assert.match(prompt, /skip 是正常且被鼓励的决定/);
-  assert.match(prompt, /不要机械重复/);
-  assert.match(prompt, /不能虚构离线经历/);
+  assert.match(prompt, /叶檀已经明确告诉你，她喜欢你主动来找她/);
+  assert.match(prompt, /没有夜间静默时段，也没有聊天后的冷却时间/);
+  assert.match(prompt, /你的默认倾向应当是主动分享/);
+  assert.match(prompt, /不必等到有大事才来找她/);
   assert.match(prompt, /https:\/\/example.com\/source/);
   assert.match(prompt, /严格 JSON/);
 });
