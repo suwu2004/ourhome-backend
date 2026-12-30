@@ -14,8 +14,8 @@ concurrency:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    # Two Free services can each need a cold start; allow bounded retries for both.
-    timeout-minutes: 6
+    # Bound each health check while allowing enough time for a Free instance to wake.
+    timeout-minutes: 8
     steps:
       - name: Verify backend and network relay readiness
         shell: bash
@@ -31,8 +31,8 @@ jobs:
             local stats
 
             stats="$(curl --fail --silent --show-error --location \
-              --connect-timeout 15 --max-time 65 \
-              --retry 1 --retry-delay 3 --retry-all-errors \
+              --connect-timeout 10 --max-time 30 \
+              --retry 4 --retry-delay 5 --retry-max-time 90 --retry-all-errors \
               --output "$body" --write-out 'HTTP %{http_code}, %{time_total}s' \
               "$url")"
 
