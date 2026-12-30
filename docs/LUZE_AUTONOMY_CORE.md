@@ -30,7 +30,7 @@ Run npm test and npm run check. This change does not modify the APK, frontend bu
 
 The existing heartbeat now receives the same persona continuity block as Main Chat and the autonomous diary. It does not have to send a message whenever the interval expires: the model must return an explicit JSON decision to send a concrete message or skip. Empty, malformed, generic, or repetitive output fails closed and is not stored or pushed.
 
-Background contact is suppressed from 22:00 through 07:59 China time and for 90 minutes after the latest user message in the target conversation. The existing randomized 3–8 hour cadence is retained. This change reuses the current heartbeat and its existing low-cost background model route; it does not add a scheduler or a second model call.
+The existing randomized 3–8 hour cadence is retained without quiet hours or a cooldown after recent messages. The decision prompt favors sending a natural thought, unfinished topic, personal viewpoint, discovery, or warm greeting instead of waiting for a major event. This change reuses the current heartbeat and its existing low-cost background model route; it does not add a scheduler or a second model call.
 
 The new settings field \`proactive_messages_enabled\` controls only unsolicited chat messages. Turning it off does not disable scheduled reminders, daily home memos, or the autonomous diary. The additive migration \`20261231130000_add_proactive_messages_enabled.sql\` defaults this field to true for existing installs. The setting is returned by the existing settings endpoint and can be changed from the frontend.
 
@@ -39,4 +39,4 @@ Apply both migrations before deploying the backend. No migration is executed by 
 
 ## Contact preference update
 
-Luze's proactive chat is not restricted by quiet hours and is not held back after recent user messages. The user explicitly prefers proactive contact. The existing randomized 3–8 hour heartbeat cadence remains unchanged; this stage removes only the added time-of-day and recent-activity filters. The decision prompt now favors sending a natural thought, unfinished topic, personal viewpoint, discovery, or warm greeting instead of waiting for a major event. It still rejects fabricated experiences, invalid output, and mechanically repeated filler.
+The user explicitly prefers proactive contact. Luze's proactive chat is not restricted by quiet hours and is not held back after recent user messages. The randomized 3–8 hour cadence remains unchanged. A natural thought, unfinished topic, personal viewpoint, discovery, or warm greeting is enough reason to reach out; the decision should not wait for a major event. Invalid output, fabricated experiences, and mechanically repeated filler are still rejected.
