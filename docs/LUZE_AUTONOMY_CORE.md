@@ -35,3 +35,8 @@ Background contact is suppressed from 22:00 through 07:59 China time and for 90 
 The new settings field \`proactive_messages_enabled\` controls only unsolicited chat messages. Turning it off does not disable scheduled reminders, daily home memos, or the autonomous diary. The additive migration \`20261231130000_add_proactive_messages_enabled.sql\` defaults this field to true for existing installs. The setting is returned by the existing settings endpoint and can be changed from the frontend.
 
 Apply both migrations before deploying the backend. No migration is executed by this pull request.
+
+
+## Contact preference update
+
+Luze's proactive chat is not restricted by quiet hours and is not held back after recent user messages. The user explicitly prefers proactive contact. The existing randomized 3–8 hour heartbeat cadence remains unchanged; this stage removes only the added time-of-day and recent-activity filters. The decision prompt now favors sending a natural thought, unfinished topic, personal viewpoint, discovery, or warm greeting instead of waiting for a major event. It still rejects fabricated experiences, invalid output, and mechanically repeated filler.
