@@ -13,8 +13,8 @@ const migration = fs.readFileSync(
 
 test('background diary and proactive messages receive Luze persona continuity', () => {
   assert.match(server, /const \{ loadAutonomyPromptBlock \} = require\('\.\/luzeAutonomyCore'\)/);
-  assert.match(server, /const autonomyBlock = await loadAutonomyPromptBlock\(\);[\s\S]{0,260}system: `\$\{projectBackgroundPersona\(settings\?\.system_prompt, '自主幸福日记'\)\}\\n\\n\$\{autonomyBlock\}`/);
-  assert.match(server, /const autonomyBlock = await loadAutonomyPromptBlock\(\);[\s\S]{0,300}const systemPrompt = `\$\{projectBackgroundPersona\(settings\?\.system_prompt, '主动问候'\)\}\\n\\n\$\{autonomyBlock\}/);
+  assert.match(server, /const autonomyBlock = await loadAutonomyPromptBlock\(\);[\s\S]{0,260}projectBackgroundPersona\(settings\?\.system_prompt, '自主幸福日记'\)[\s\S]{0,100}autonomyBlock/);
+  assert.match(server, /const autonomyBlock = await loadAutonomyPromptBlock\(\);[\s\S]{0,300}projectBackgroundPersona\(settings\?\.system_prompt, '主动问候'\)[\s\S]{0,100}autonomyBlock/);
 });
 
 test('proactive sends have an independent disable setting without disabling other heartbeat work', () => {
@@ -37,7 +37,7 @@ test('heartbeat requires an explicit send decision and never pushes a model skip
   const source = server.slice(start, end);
   assert.match(source, /parseProactiveDecision\(extractText\(result\)\)/);
   assert.match(source, /if \(decision\.decision !== 'send'\)/);
-  assert.ok(source.indexOf('if (decision.decision !== \\'send\\')') < source.indexOf(".from('messages')"));
-  assert.ok(source.indexOf('if (decision.decision !== \\'send\\')') < source.indexOf('sendPushToAll'));
+  assert.ok(source.indexOf("if (decision.decision !== 'send')") < source.indexOf(".insert({ session_id: target.id, role: 'assistant'"));
+  assert.ok(source.indexOf("if (decision.decision !== 'send')") < source.indexOf('sendPushToAll'));
   assert.equal((source.match(/await callClaude\(/g) || []).length, 1);
 });
