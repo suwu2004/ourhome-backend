@@ -7,14 +7,14 @@ const path = require('node:path');
 
 const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const migration = fs.readFileSync(
-  path.join(__dirname, '..', '..', 'supabase', 'migrations', '20261231130000_add_proactive_messages_enabled.sql'),
+  path.join(__dirname, '..', 'supabase', 'migrations', '20261231130000_add_proactive_messages_enabled.sql'),
   'utf8',
 );
 
 test('background diary and proactive messages receive Luze persona continuity', () => {
   assert.match(server, /const \{ loadAutonomyPromptBlock \} = require\('\.\/luzeAutonomyCore'\)/);
-  assert.match(server, /自主幸福日记[\s\S]{0,350}autonomyBlock/);
-  assert.match(server, /主动问候[\s\S]{0,500}autonomyBlock/);
+  assert.match(server, /const autonomyBlock = await loadAutonomyPromptBlock\(\);[\s\S]{0,260}system: `\$\{projectBackgroundPersona\(settings\?\.system_prompt, '自主幸福日记'\)\}\\n\\n\$\{autonomyBlock\}`/);
+  assert.match(server, /const autonomyBlock = await loadAutonomyPromptBlock\(\);[\s\S]{0,300}const systemPrompt = `\$\{projectBackgroundPersona\(settings\?\.system_prompt, '主动问候'\)\}\\n\\n\$\{autonomyBlock\}/);
 });
 
 test('proactive sends have an independent disable setting without disabling other heartbeat work', () => {
