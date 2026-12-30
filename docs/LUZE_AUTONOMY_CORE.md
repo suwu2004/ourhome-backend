@@ -25,3 +25,13 @@ Apply supabase/migrations/20261231120000_luze_autonomy_core.sql before deploying
 ## Validation
 
 Run npm test and npm run check. This change does not modify the APK, frontend bundle, model selection, or current conversation-history format.
+
+## Stage 2 — voluntary background contact
+
+The existing heartbeat now receives the same persona continuity block as Main Chat and the autonomous diary. It does not have to send a message whenever the interval expires: the model must return an explicit JSON decision to send a concrete message or skip. Empty, malformed, generic, or repetitive output fails closed and is not stored or pushed.
+
+Background contact is suppressed from 22:00 through 07:59 China time and for 90 minutes after the latest user message in the target conversation. The existing randomized 3–8 hour cadence is retained. This change reuses the current heartbeat and its existing low-cost background model route; it does not add a scheduler or a second model call.
+
+The new settings field \`proactive_messages_enabled\` controls only unsolicited chat messages. Turning it off does not disable scheduled reminders, daily home memos, or the autonomous diary. The additive migration \`20261231130000_add_proactive_messages_enabled.sql\` defaults this field to true for existing installs. The setting is returned by the existing settings endpoint and can be changed from the frontend.
+
+Apply both migrations before deploying the backend. No migration is executed by this pull request.
