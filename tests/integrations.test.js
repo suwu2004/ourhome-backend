@@ -72,7 +72,7 @@ test('普通 Chat 不读取远程连接，实时意图才加载联网工具', as
   });
 
   const ordinary = await manager.buildDynamicTools({ routingContext: [{ content: '宝贝抱抱' }] });
-  assert.deepEqual(ordinary.tools, []);
+  assert.deepEqual(ordinary.tools.map(tool => tool.name), ['update_luze_autonomy_state']);
   assert.equal(connectionReads, 0);
 
   const realtime = await manager.buildDynamicTools({ routingContext: [{ content: '查一下今天最新天气' }] });
