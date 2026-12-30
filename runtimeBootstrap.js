@@ -65,6 +65,8 @@ require('./theaterReplyLengthGuardPatch');
 require('./theaterThinkingPatch');
 // Session-summary economy: a long window must not fan out into dozens of provider calls.
 require('./sessionSummaryEconomyPatch');
+// Inject Luze's compact, server-only continuity state after the other prompt layers.
+require('./luzeAutonomyCorePatch');
 // Main Chat has one final payload-budget owner. It runs after historical ledger
 // injection and current-turn prioritization, so there is no earlier competing trim.
 
