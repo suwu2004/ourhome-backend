@@ -4,6 +4,7 @@ require('./runtimeBootstrap');
 
 const express = require('express');
 const { isRetryableWeatherStatus, getWeatherRateLimitDelayMs } = require('./weatherRequestPolicy');
+const { getModelRetryDelayMs, getModelRetryAfterMs } = require('./modelRequestPolicy');
 const cors = require('cors');
 const crypto = require('crypto');
 const zlib = require('zlib');
@@ -389,14 +390,54 @@ async function callClaude({ settings, model, maxTokens, system, messages, temper
   if (purpose) headers['X-OurHome-Call-Purpose'] = String(purpose).trim().slice(0, 80);
 
   console.log(`[DEBUG send] model=${body.model} thinking=${JSON.stringify(body.thinking)} temp=${body.temperature} maxTokens=${body.max_tokens}`);
-  const response = await fetch(apiBaseUrl, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    const err = await response.text();
-    throw new Error(`[${response.status}] model=${body.model} ${err}`);
+  let response;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    response = await fetch(apiBaseUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+    if (response.ok) break;
+
+    const providerBody = await response.text();
+    const retryAfter = response.headers?.get?.('retry-after') || null;
+    const retryDelayMs = getModelRetryDelayMs({
+      status: response.status,
+      retryAfter,
+      body: providerBody,
+      attempt,
+    });
+
+    if (retryDelayMs !== null) {
+      console.warn(`[model:retry] model=${String(body.model).slice(0, 120)} status=${response.status} attempt=${attempt}/2 waitMs=${retryDelayMs}`);
+      await new Promise(resolve => setTimeout(resolve, retryDelayMs));
+      continue;
+    }
+
+    const error = new Error(`[${response.status}] model=${body.model} ${providerBody}`);
+    error.status = Number(response.status);
+    error.providerStatus = Number(response.status);
+    error.attempts = attempt;
+    error.retryAfterMs = getModelRetryAfterMs({
+      status: response.status,
+      retryAfter,
+      body: providerBody,
+    });
+    error.retryable = response.status === 429
+      || (response.status === 503 && /no available accounts?/i.test(providerBody));
+    error.code = response.status === 429
+      ? (/(insufficient[_ -]?quota|quota[_ -]?exceeded|billing|payment required|余额不足|额度不足|欠费|账户已停用)/i.test(providerBody)
+        ? 'model_quota_exceeded'
+        : 'model_rate_limited')
+      : response.status === 503 && /no available accounts?/i.test(providerBody)
+        ? 'model_provider_busy'
+        : 'model_provider_error';
+    throw error;
+  }
+  if (!response?.ok) {
+    const error = new Error('模型供应商请求未能完成');
+    error.code = 'model_provider_error';
+    throw error;
   }
   const json = await response.json();
   const blockTypes = Array.isArray(json.content) ? json.content.map(block => block?.type || typeof block) : [typeof json.content];
@@ -419,6 +460,34 @@ function isModelUnavailableError(error) {
 
 function sendGenerationError(res, error, { model, userMessage } = {}) {
   const extra = userMessage ? { userMessage } : {};
+  const modelName = String(model || '').trim().slice(0, 120) || null;
+  if (error?.status === 429) {
+    const quotaFailure = error.code === 'model_quota_exceeded';
+    const attempts = Math.max(1, Number(error.attempts) || 1);
+    return res.status(429).json({
+      code: quotaFailure ? 'model_quota_exceeded' : 'model_rate_limited',
+      model: modelName,
+      retryable: !quotaFailure,
+      retryAfterMs: quotaFailure ? null : (error.retryAfterMs ?? 900),
+      attempts,
+      error: quotaFailure
+        ? '模型供应商账户的额度或计费限制暂时阻止了生成；你的消息已经保存，没有丢失。'
+        : `当前模型线路正忙（上游 429）${attempts > 1 ? '，系统已自动重试一次仍未恢复' : ''}。你的消息已经保存，稍后点击“重新生成”即可再试，不必重复发送。`,
+      ...extra,
+    });
+  }
+  if (error?.status === 503 && error.code === 'model_provider_busy') {
+    const attempts = Math.max(1, Number(error.attempts) || 1);
+    return res.status(503).json({
+      code: 'model_provider_busy',
+      model: modelName,
+      retryable: true,
+      retryAfterMs: error.retryAfterMs ?? 1200,
+      attempts,
+      error: `模型供应商暂时没有可用账号（上游 503）${attempts > 1 ? '，系统已自动重试一次仍未恢复' : ''}。你的消息已经保存；稍后点击“重新生成”，或在当前 API 站点切换到可用模型。`,
+      ...extra,
+    });
+  }
   if (error?.code === 'vision_unavailable') {
     return res.status(422).json({
       code: 'vision_unavailable',
