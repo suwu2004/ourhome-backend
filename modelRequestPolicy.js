@@ -32,7 +32,7 @@ function getModelRetryDelayMs({ status, retryAfter, body, attempt = 1, now = Dat
   let fallbackDelay = null;
   if (code === 429) {
     fallbackDelay = DEFAULT_MODEL_RATE_LIMIT_RETRY_MS;
-  } else if (code === 503 && /(no available accounts?|no available channel|temporarily unavailable|服务繁忙|文本服务繁忙|overloaded)/i.test(message)) {
+  } else if (code === 503 && /(no available accounts?|temporarily unavailable|服务繁忙|文本服务繁忙|overloaded)/i.test(message)) {
     fallbackDelay = DEFAULT_MODEL_NO_ACCOUNT_RETRY_MS;
   } else {
     return null;
@@ -51,7 +51,7 @@ function getModelRetryAfterMs({ status, retryAfter, body, now = Date.now() } = {
   const code = Number(status);
   const message = String(body || '').toLowerCase();
   if (code === 429) return DEFAULT_MODEL_RATE_LIMIT_RETRY_MS;
-  if (code === 503 && /(no available accounts?|no available channel|temporarily unavailable|服务繁忙|文本服务繁忙|overloaded)/i.test(message)) {
+  if (code === 503 && /(no available accounts?|temporarily unavailable|服务繁忙|文本服务繁忙|overloaded)/i.test(message)) {
     return DEFAULT_MODEL_NO_ACCOUNT_RETRY_MS;
   }
   return null;
