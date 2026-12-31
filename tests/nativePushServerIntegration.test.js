@@ -28,10 +28,10 @@ test('latest signed Android APK downloads through a public binary proxy before a
   const routeIndex = server.indexOf(route);
   assert.ok(routeIndex >= 0, 'public APK download route exists');
   assert.ok(routeIndex < server.indexOf('app.use(express.json())'), 'download route is registered before protected API middleware');
-  assert.match(server, /releases\\/latest\\/download\\/OurHome-latest\\.apk/);
-  assert.match(server, /redirect: 'follow'/);
-  assert.match(server, /Readable\\.fromWeb\\(upstream\\.body\\)/);
-  assert.match(server, /application\\/vnd\\.android-package-archive/);
-  assert.match(server, /attachment; filename="OurHome-latest\\.apk"/);
-  assert.match(server, /APK download source did not return a binary file/);
+  assert.ok(server.includes('releases/latest/download/OurHome-latest.apk'));
+  assert.ok(server.includes("redirect: 'follow'"));
+  assert.ok(server.includes('Readable.fromWeb(upstream.body)'));
+  assert.ok(server.includes('application/vnd.android.package-archive'));
+  assert.ok(server.includes('attachment; filename="OurHome-latest.apk"'));
+  assert.ok(server.includes('APK download source did not return a binary file'));
 });
