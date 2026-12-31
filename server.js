@@ -7,6 +7,7 @@ const { isRetryableWeatherStatus, getWeatherRateLimitDelayMs } = require('./weat
 const { getModelRetryDelayMs, getModelRetryAfterMs } = require('./modelRequestPolicy');
 const cors = require('cors');
 const crypto = require('crypto');
+const { Readable } = require('node:stream');
 const zlib = require('zlib');
 const { createClient } = require('@supabase/supabase-js');
 const { registerPrivateUploadCompatibility } = require('./privateUploads');
@@ -120,6 +121,61 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 app.set('trust proxy', 1);
 app.use(cors());
+
+// Public download proxy for the latest signed Android release. Follow GitHub's
+// temporary asset redirect on the server and stream the APK bytes directly;
+// the browser never has to reach GitHub's release-asset host.
+app.get('/download/OurHome-latest.apk', async (_req, res) => {
+  let upstream;
+  try {
+    upstream = await fetch(
+      'https://github.com/suwu2004/ourhome-frontend/releases/latest/download/OurHome-latest.apk',
+      {
+        method: 'GET',
+        redirect: 'follow',
+        headers: {
+          Accept: 'application/octet-stream',
+          'User-Agent': 'OurHome-APK-Download-Proxy',
+        },
+      },
+    );
+  } catch (error) {
+    console.error('OurHome APK upstream request failed:', error?.message || error);
+    return res.status(502).json({ error: 'APK download source is temporarily unavailable' });
+  }
+
+  if (!upstream.ok || !upstream.body) {
+    try { await upstream.body?.cancel(); } catch {}
+    console.error('OurHome APK upstream returned:', upstream.status);
+    return res.status(502).json({ error: 'APK download source returned an invalid response' });
+  }
+
+  const upstreamType = String(upstream.headers.get('content-type') || '').toLowerCase();
+  if (upstreamType.includes('text/html') || upstreamType.includes('application/json')) {
+    try { await upstream.body.cancel(); } catch {}
+    console.error('OurHome APK upstream returned a non-binary content type:', upstreamType);
+    return res.status(502).json({ error: 'APK download source did not return a binary file' });
+  }
+
+  res.status(200);
+  res.set('Content-Type', 'application/vnd.android.package-archive');
+  res.set('Content-Disposition', 'attachment; filename="OurHome-latest.apk"');
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
+
+  const contentLength = upstream.headers.get('content-length');
+  if (contentLength && Number.isSafeInteger(Number(contentLength)) && Number(contentLength) > 0) {
+    res.set('Content-Length', contentLength);
+  }
+
+  Readable.fromWeb(upstream.body)
+    .on('error', error => {
+      console.error('OurHome APK response stream failed:', error?.message || error);
+      if (!res.headersSent) res.status(502).json({ error: 'APK download stream was interrupted' });
+      else res.destroy(error);
+    })
+    .pipe(res);
+});
 // AgentMail 的签名必须校验原始请求正文，因此这个公开入口要放在 JSON 解析和网页登录校验之前。
 app.post('/agentmail/webhook', express.raw({ type: 'application/json', limit: '1mb' }), handleAgentMailWebhook);
 app.use(express.json());
