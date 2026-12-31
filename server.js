@@ -78,7 +78,7 @@ const { buildDailyTaskStatusBlock } = require('./dailyTaskStatus');
 const { buildTodayMemoryPromptBlock } = require('./memoryContextPresentation');
 const { hasSourceMessageId, withSourceMessageId } = require('./memoryProvenance');
 const { scheduleMemoryEmbeddingBackfill } = require('./memoryEmbeddingMaintenance');
-const { normalizeJournalMark, workingMemoryCutoff } = require('./memoryJournalPolicy');
+const { normalizeJournalMark, workingMemoryCutoff, workingMemoryExpiry } = require('./memoryJournalPolicy');
 const { formatMemoryJournalHistory, formatMemoryThreadContext } = require('./memoryJournalContext');
 const { buildSessionSummaryPrompt, normalizeSessionSummaryResult } = require('./sessionSummarySinglePass');
 const { createKeyedSerialQueue } = require('./sessionSummaryQueue');
@@ -2868,7 +2868,7 @@ async function loadSessionSummaryMemoryContext(sessionId) {
     supabase.from('memory_marks')
       .select('mark_date, topic, emotion, summary, tags, importance, should_continue, status, created_at, updated_at, expires_at')
       .in('status', ['active', 'continued'])
-      .gte('created_at', temporaryCutoff)
+      .gte('updated_at', temporaryCutoff)
       .or('expires_at.is.null,expires_at.gt.' + nowIso)
       .order('importance', { ascending: false })
       .order('updated_at', { ascending: false })
@@ -3142,7 +3142,8 @@ async function loadTodayMemoryContext(dateKey) {
       .select('id, mark_date, topic, emotion, summary, tags, importance, should_continue, created_at, updated_at, metadata')
       .eq('should_continue', true)
       .in('status', ['active', 'continued'])
-      .or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`)
+      .gte('updated_at', workingMemoryCutoff(now))
+      .or('expires_at.is.null,expires_at.gt.' + now.toISOString())
       .order('importance', { ascending: false })
       .order('updated_at', { ascending: false })
       .limit(8),
@@ -3356,6 +3357,8 @@ async function recordMemoryJournalTurn({
         importance: normalizedMark.importance,
         should_continue: normalizedMark.shouldContinue,
         should_remember: normalizedMark.shouldRemember,
+        expires_at: workingMemoryExpiry(now),
+        updated_at: now.toISOString(),
         metadata: {
           assistant_message_id: assistantMessageId ? String(assistantMessageId) : null,
           journal_version: 2,
@@ -5544,9 +5547,10 @@ app.get('/memory-log', async (req, res) => {
     const diaryEndDate = new Date(`${date}T00:00:00.000+08:00`);
     diaryEndDate.setUTCDate(diaryEndDate.getUTCDate() + 1);
     const diaryEnd = diaryEndDate.toISOString();
-    // The 72-hour window is only a hot-context/dedupe window. Open work must remain
-    // visible until explicitly resolved or archived, regardless of age.
-    const [{ data: summaries, error: summariesError }, { data: diaries, error: diariesError }, { data: marks, error: marksError }, { data: historyMarks, error: historyError }] = await Promise.all([
+    const activeCutoff = workingMemoryCutoff(nowDate);
+    // Every temporary mark has a 72-hour active window. Older open rows are
+    // presented as expired history without deleting or rewriting their content.
+    const [{ data: summaries, error: summariesError }, { data: diaries, error: diariesError }, { data: marks, error: marksError }, { data: historyMarks, error: historyError }, { data: staleMarks, error: staleMarksError }] = await Promise.all([
       supabase.from('daily_summaries')
         .select('*')
         .gte('summary_date', startKey)
@@ -5566,7 +5570,8 @@ app.get('/memory-log', async (req, res) => {
         .in('status', ['active', 'continued'])
         .gte('mark_date', startKey)
         .lte('mark_date', date)
-        .or(`expires_at.is.null,expires_at.gt.${now}`)
+        .gte('updated_at', activeCutoff)
+        .or('expires_at.is.null,expires_at.gt.' + now)
         .order('should_continue', { ascending: false })
         .order('importance', { ascending: false })
         .order('updated_at', { ascending: false })
@@ -5578,8 +5583,16 @@ app.get('/memory-log', async (req, res) => {
         .in('status', ['archived', 'expired', 'resolved'])
         .order('created_at', { ascending: false })
         .limit(200),
+      supabase.from('memory_marks')
+        .select('*')
+        .in('status', ['active', 'continued'])
+        .gte('mark_date', startKey)
+        .lte('mark_date', date)
+        .or('updated_at.lt.' + activeCutoff + ',updated_at.is.null,expires_at.lt.' + now)
+        .order('created_at', { ascending: false })
+        .limit(100),
     ]);
-    const firstError = summariesError || diariesError || marksError || historyError;
+    const firstError = summariesError || diariesError || marksError || historyError || staleMarksError;
     if (firstError) return res.status(500).json({ error: firstError.message });
 
     const diariesByDate = new Map((diaries || []).map(diary => [
@@ -5589,6 +5602,18 @@ app.get('/memory-log', async (req, res) => {
     const displaySummaries = (summaries || []).map(summary => (
       sanitizeDiarySummaryForDisplay(summary, diariesByDate.get(summary.summary_date))
     ));
+    const expiredOpenMarks = (staleMarks || [])
+      .filter(mark => {
+        const lastTouchedAt = Date.parse(mark.updated_at || mark.created_at || '');
+        const expiresAt = Date.parse(mark.expires_at || '');
+        return !Number.isFinite(lastTouchedAt)
+          || lastTouchedAt < Date.parse(activeCutoff)
+          || (Number.isFinite(expiresAt) && expiresAt <= nowDate.getTime());
+      })
+      .map(mark => ({ ...mark, status: 'expired' }));
+    const displayHistoryMarks = [...(historyMarks || []), ...expiredOpenMarks]
+      .sort((left, right) => new Date(right.created_at || right.updated_at || 0).getTime() - new Date(left.created_at || left.updated_at || 0).getTime())
+      .slice(0, 200);
 
     res.json({
       date,
@@ -5596,7 +5621,7 @@ app.get('/memory-log', async (req, res) => {
       todaySummary: displaySummaries.find(item => item.summary_date === date) || null,
       events: [],
       openMarks: marks || [],
-      historyMarks: historyMarks || [],
+      historyMarks: displayHistoryMarks,
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -5605,6 +5630,7 @@ app.get('/memory-log', async (req, res) => {
 
 app.patch('/memory-marks/:id', async (req, res) => {
   const updates = {};
+  const now = new Date();
   if (req.body?.status !== undefined) {
     const status = String(req.body.status || '').trim();
     if (!['active', 'continued', 'resolved', 'archived'].includes(status)) {
@@ -5625,7 +5651,15 @@ app.patch('/memory-marks/:id', async (req, res) => {
     }
     updates.expires_at = req.body.expires_at;
   }
+  if (['active', 'continued'].includes(updates.status)
+      && (!Number.isFinite(Date.parse(updates.expires_at || '')) || Date.parse(updates.expires_at) <= now.getTime())) {
+    updates.expires_at = workingMemoryExpiry(now);
+  }
+  if (req.body?.expires_at === null && !['archived', 'resolved'].includes(updates.status)) {
+    updates.expires_at = workingMemoryExpiry(now);
+  }
   if (Object.keys(updates).length === 0) return res.status(400).json({ error: '没有需要修改的内容' });
+  updates.updated_at = now.toISOString();
   const { data, error } = await supabase.from('memory_marks')
     .update(updates)
     .eq('id', req.params.id)

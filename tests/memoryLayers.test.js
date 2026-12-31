@@ -98,17 +98,22 @@ test('自动临时记忆按各自 expires_at 到期，不再在 72 小时后统�
   assert.doesNotMatch(memoryPatch, /DELETE[^\n]*memory_marks/i);
 });
 
-test('memory-log separates active context from archived history and returns daily summaries', () => {
+test('memory-log separates active context from archived history and exposes stale open items as expired', () => {
   const route = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8')
     .split("app.get('/memory-log'")[1]
     .split("app.patch('/memory-marks/:id'")[0];
   assert.match(route, /\.in\('status', \['active', 'continued'\]\)/);
-  assert.match(route, /historyMarks: historyMarks \|\| \[\]/);
+  assert.match(route, /historyMarks: displayHistoryMarks/);
   assert.match(route, /summaries: displaySummaries/);
-  assert.doesNotMatch(route, /\.gte\('updated_at', activeCutoff\)/);
+  assert.match(route, /const activeCutoff = workingMemoryCutoff\(nowDate\)/);
+  assert.match(route, /\.gte\('updated_at', activeCutoff\)/);
+  assert.match(route, /staleMarks/);
+  assert.match(route, /\.map\(mark => \(\{ \.\.\.mark, status: 'expired' \}\)\)/);
   assert.match(route, /\.in\('status', \['archived', 'expired', 'resolved'\]\)/);
   assert.match(route, /\.limit\(100\)/);
   assert.doesNotMatch(route, /\.eq\('should_continue', true\)/);
+  assert.doesNotMatch(route, /\.update\(/);
+  assert.doesNotMatch(route, /\.delete\(/);
 });
 
 test('生产启动只走 node server.js，由 runtimeConfig 统一加载 runtimeBootstrap', () => {

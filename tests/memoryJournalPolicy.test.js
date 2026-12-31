@@ -9,6 +9,7 @@ const {
   normalizeJournalMark,
   isExplicitOpenThread,
   workingMemoryCutoff,
+  workingMemoryExpiry,
 } = require('../memoryJournalPolicy');
 const { broadenWorkingMemoryList } = require('../memoryLayerPatch');
 
@@ -55,20 +56,27 @@ test('working-memory overview shows stored short-term context without changing C
   assert.equal(broadenWorkingMemoryList(promptRead), promptRead);
 });
 
-test('72-hour dedupe window remains separate from unfinished-thread retention', () => {
+test('72-hour lifecycle bounds every active temporary mark and retains expired history', () => {
   assert.equal(WORKING_MEMORY_WINDOW_HOURS, 72);
-  assert.equal(
-    workingMemoryCutoff(new Date('2026-08-13T12:00:00.000Z')),
-    '2026-08-10T12:00:00.000Z',
-  );
+  assert.equal(workingMemoryCutoff(new Date('2026-08-13T12:00:00.000Z')), '2026-08-10T12:00:00.000Z');
+  assert.equal(workingMemoryExpiry(new Date('2026-08-13T12:00:00.000Z')), '2026-08-16T12:00:00.000Z');
   const todayContext = server.split('async function loadTodayMemoryContext')[1].split('async function loadPinnedFavorites')[0];
-  assert.doesNotMatch(todayContext, /workingMemoryCutoff/);
+  assert.match(todayContext, /\.gte\('updated_at', workingMemoryCutoff\(now\)\)/);
+  assert.match(todayContext, /expires_at\.is\.null/);
   assert.match(todayContext, /\.eq\('should_continue', true\)/);
   assert.match(todayContext, /\.limit\(8\)/);
-  assert.match(server, /gte\('mark_date', startKey\)/);
-  assert.match(server, /lte\('mark_date', date\)/);
+  assert.match(server, /expires_at: workingMemoryExpiry\(now\)/);
+  assert.match(server, /updated_at: now\.toISOString\(\)/);
+  const summaryContext = server.split('async function loadSessionSummaryMemoryContext')[1].split('async function generateSessionSummary')[0];
+  assert.match(summaryContext, /\.gte\('updated_at', temporaryCutoff\)/);
   const overview = server.split("app.get('/memory-log'")[1].split("app.patch('/memory-marks/:id'")[0];
-  assert.doesNotMatch(overview, /activeCutoff/);
+  assert.match(overview, /const activeCutoff = workingMemoryCutoff\(nowDate\)/);
+  assert.match(overview, /\.gte\('updated_at', activeCutoff\)/);
+  assert.match(overview, /staleMarks/);
+  assert.match(overview, /status: 'expired'/);
+  const patch = server.split("app.patch('/memory-marks/:id'")[1].split("app.delete('/memory-marks/:id'")[0];
+  assert.match(patch, /workingMemoryExpiry\(now\)/);
+  assert.match(patch, /updates\.updated_at = now\.toISOString\(\)/);
 });
 
 test('memory journal retries one time only when analysis JSON is empty or invalid', () => {
