@@ -21,3 +21,17 @@ test('push fanout keeps Web Push and private FCM device rows separate', () => {
   assert.match(server, /Web Push 失败/);
   assert.match(server, /FCM 原生推送失败/);
 });
+
+
+test('latest signed Android APK downloads through a public binary proxy before auth middleware', () => {
+  const route = "app.get('/download/OurHome-latest.apk'";
+  const routeIndex = server.indexOf(route);
+  assert.ok(routeIndex >= 0, 'public APK download route exists');
+  assert.ok(routeIndex < server.indexOf('app.use(express.json())'), 'download route is registered before protected API middleware');
+  assert.match(server, /releases\\/latest\\/download\\/OurHome-latest\\.apk/);
+  assert.match(server, /redirect: 'follow'/);
+  assert.match(server, /Readable\\.fromWeb\\(upstream\\.body\\)/);
+  assert.match(server, /application\\/vnd\\.android-package-archive/);
+  assert.match(server, /attachment; filename="OurHome-latest\\.apk"/);
+  assert.match(server, /APK download source did not return a binary file/);
+});
