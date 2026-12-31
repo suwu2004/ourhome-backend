@@ -75,6 +75,10 @@ function workingMemoryCutoff(now = new Date()) {
   return new Date(now.getTime() - WORKING_MEMORY_WINDOW_HOURS * 60 * 60 * 1000).toISOString();
 }
 
+function workingMemoryExpiry(now = new Date()) {
+  return new Date(now.getTime() + WORKING_MEMORY_WINDOW_HOURS * 60 * 60 * 1000).toISOString();
+}
+
 // The chat prompt historically queried memory_marks with `should_continue=true`.
 // That is correct for unfinished threads, but it accidentally hid short-lived facts
 // that the journal model explicitly chose to store (for example a meal from yesterday).
@@ -100,7 +104,7 @@ function isWorkingMemoryMarksRead(input, init = {}) {
     const url = new URL(raw);
     if (!/\/rest\/v1\/memory_marks$/i.test(url.pathname)) return false;
     const query = url.search;
-    return /created_at=gte\./i.test(query)
+    return /(?:created_at|updated_at)=gte\./i.test(query)
       && /expires_at\.(?:is\.null|gt\.)/i.test(query)
       && /should_continue=eq\.true/i.test(query);
   } catch {
@@ -157,4 +161,5 @@ module.exports = {
   normalizeJournalMark,
   isExplicitOpenThread,
   workingMemoryCutoff,
+  workingMemoryExpiry,
 };
