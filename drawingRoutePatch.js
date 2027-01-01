@@ -15,6 +15,7 @@ let registered = false;
 
 function errorStatus(error) {
   const message = String(error?.message || '');
+  if (error?.code === 'IMAGE_USAGE_LIMIT_REACHED') return 429;
   if (/没有保存密钥|没有启用|还没有启用/.test(message)) return 400;
   if (/找不到/.test(message)) return 404;
   if (/超时|timeout/i.test(message)) return 504;
@@ -55,7 +56,7 @@ function registerDrawingRoutes(app) {
       res.json({ ...drawing, image_url: drawing.image });
     } catch (error) {
       console.error('[drawing:generate]', error.message);
-      res.status(errorStatus(error)).json({ error: error.message || '这次没画出来' });
+      res.status(errorStatus(error)).json({ error: error.message || '这次没画出来', code: error.code || null });
     }
   });
 
@@ -82,4 +83,4 @@ express.application.listen = function drawingRoutePatchedListen(...args) {
   return originalListen.apply(this, args);
 };
 
-module.exports = { registerDrawingRoutes };
+module.exports = { registerDrawingRoutes, errorStatus };
