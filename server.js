@@ -112,6 +112,7 @@ const {
   stripThinkingMarkup,
   encodeVisibleThinkingSummary,
 } = require('./thinkingSupport');
+const { extractVisibleModelText, hasModelOutput, getModelOutputDiagnostics } = require('./chatResponseText');
 
 let VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || '';
 let VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
@@ -1821,26 +1822,7 @@ async function executeActionTool(name, input) {
 // ↑↑↑ 新增结束 ↑↑↑
 
 function extractText(result) {
-  const blocks = Array.isArray(result?.content) ? result.content : [];
-  const anthropicText = blocks
-    .filter(block => block?.type === 'text')
-    .map(block => stripTextToolMarkup(stripThinkingMarkup(block?.text || '')))
-    .filter(Boolean)
-    .join(String.fromCharCode(10))
-    .trim();
-  if (anthropicText) return anthropicText;
-
-  const openAiText = (Array.isArray(result?.choices) ? result.choices : [])
-    .map(choice => choice?.message?.content || choice?.delta?.content || '')
-    .map(text => stripTextToolMarkup(stripThinkingMarkup(text)))
-    .filter(Boolean)
-    .join(String.fromCharCode(10))
-    .trim();
-  if (openAiText) return openAiText;
-
-  return stripTextToolMarkup(stripThinkingMarkup(
-    typeof result?.content === 'string' ? result.content : result?.message?.content || ''
-  )).trim();
+  return extractVisibleModelText(result);
 }
 
 function parseTheaterTitle(rawText, fallback) {
@@ -3906,13 +3888,20 @@ async function runToolLoop({ settings, modelName, maxTokens, systemPrompt, messa
   const safetyEmpty = emptyResponseSignals.some(value =>
     /(safety|safe|refus|content.?filter|moderat|blocked|policy|harm|violation)/i.test(value)
   );
-  if (!extractText(result) && !(result.content || []).some(block => block?.type === 'tool_use')) {
+  if (!hasModelOutput(result)) {
     if (safetyEmpty) {
       console.warn('[empty-response:safety] first model returned no text and exposed a safety/refusal signal; skip recovery retry.', {
         model: modelName,
         stop_reason: result?.stop_reason,
         finish_reason: result?.finish_reason,
         signals: emptyResponseSignals.slice(0, 8),
+      });
+    } else if (String(purpose || '').toLowerCase() === 'chat') {
+      // Chat must never silently switch to a non-chat budget model. Preserve the
+      // failure signal and let the caller show a retry action on the same model.
+      console.warn('[empty-response:chat] no visible text/action; cross-model recovery skipped.', {
+        model: modelName,
+        ...getModelOutputDiagnostics(result),
       });
     } else {
       const recoveryModel = process.env.OURHOME_EMPTY_RECOVERY_MODEL || process.env.NON_CHAT_MODEL || await cheapestModel() || '[A]gemini-3.1-flash-lite';
@@ -4027,8 +4016,7 @@ async function runToolLoop({ settings, modelName, maxTokens, systemPrompt, messa
   });
 
   // Never persist or return a successful assistant turn with no usable text.
-  const finalHasToolUse = (result?.content || []).some(block => block?.type === 'tool_use');
-  if (!extractText(result).trim() && !finalHasToolUse) {
+  if (!hasModelOutput(result)) {
     const error = new Error('模型返回了空正文，请重试。');
     error.code = 'empty_model_response';
     throw error;
