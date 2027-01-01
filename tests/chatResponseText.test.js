@@ -15,7 +15,7 @@ test('extracts ordinary Anthropic text blocks', () => {
 });
 
 test('keeps visible text next to a marked analysis block', () => {
-  const result = { content: [{ type: 'text', text: '[analysis:private notes]\\n这是给用户看的回复。' }] };
+  const result = { content: [{ type: 'text', text: '[analysis:private notes]\n这是给用户看的回复。' }] };
   assert.equal(extractVisibleModelText(result), '这是给用户看的回复。');
 });
 
