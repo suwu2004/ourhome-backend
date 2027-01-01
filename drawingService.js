@@ -120,8 +120,8 @@ function extractImageProviderError(payload = {}) {
     : { message: upstreamError };
   const message = compactLine(details.message || payload?.message || '上游生图服务拒绝了请求', 500);
   const type = compactLine(details.type || details.code || payload?.type || '', 120).toLowerCase();
-  const source = `${type} ${message}`.toLowerCase();
-  const usageLimitReached = /usage[_\\s-]?limit[_\\s-]?reached|usage\\s+limit\\s+(?:has\\s+been\\s+)?reached|limit\\s+(?:has\\s+been\\s+)?reached/.test(source);
+  const source = `${type} ${message}`.toLowerCase().replace(/[\\s-]+/g, '_');
+  const usageLimitReached = /usage_limit_reached|usage_limit_has_been_reached|limit_has_been_reached/.test(source);
   const error = new Error(usageLimitReached
     ? `画画 API 使用额度已达到上限：${message}`
     : `画画 API 返回错误：${message}`);
