@@ -112,6 +112,23 @@ function parseImagePayload(payload = {}) {
   return visit(payload);
 }
 
+function extractImageProviderError(payload = {}) {
+  const upstreamError = payload?.error;
+  if (!upstreamError) return null;
+  const details = typeof upstreamError === 'object' && upstreamError !== null
+    ? upstreamError
+    : { message: upstreamError };
+  const message = compactLine(details.message || payload?.message || '上游生图服务拒绝了请求', 500);
+  const type = compactLine(details.type || details.code || payload?.type || '', 120).toLowerCase();
+  const source = `${type} ${message}`.toLowerCase().replaceAll(' ', '_').replaceAll('-', '_');
+  const usageLimitReached = /usage_limit_reached|usage_limit_has_been_reached|limit_has_been_reached/.test(source);
+  const error = new Error(usageLimitReached
+    ? `画画 API 使用额度已达到上限：${message}`
+    : `画画 API 返回错误：${message}`);
+  error.code = usageLimitReached ? 'IMAGE_USAGE_LIMIT_REACHED' : 'IMAGE_PROVIDER_ERROR';
+  return error;
+}
+
 async function imageConnection({ includeSecret = false } = {}) {
   const supabase = getSupabase();
   const { data, error } = await supabase.from('service_connections').select('*').eq('kind', CONNECTION_KIND).order('updated_at', { ascending: false }).limit(1).maybeSingle();
@@ -182,6 +199,8 @@ async function callImageProvider(runtime, prompt) {
   const raw = await response.text();
   let payload = null;
   try { payload = JSON.parse(raw.replace(/^\uFEFF/, '').trim()); } catch { payload = null; }
+  const providerError = extractImageProviderError(payload || {});
+  if (providerError) throw providerError;
   const parsed = parseImagePayload(payload ?? { output: raw });
   if (!parsed) {
     const detail = compactLine(raw, 260);
@@ -266,4 +285,4 @@ async function downloadDrawing(id) {
   return { buffer: Buffer.from(arrayBuffer), contentType: file.data.type || 'image/png', filename: `ourhome-drawing-${String(data.id).slice(0, 8)}.${imageExtension(file.data.type)}` };
 }
 
-module.exports = { CONNECTION_KIND, DEFAULT_BASE_URL, DEFAULT_MODEL, imagesEndpoint, parseImagePayload, getDrawingConfig, saveDrawingConfig, listDrawingHistory, generateDrawing, deleteDrawing, downloadDrawing };
+module.exports = { CONNECTION_KIND, DEFAULT_BASE_URL, DEFAULT_MODEL, imagesEndpoint, parseImagePayload, extractImageProviderError, getDrawingConfig, saveDrawingConfig, listDrawingHistory, generateDrawing, deleteDrawing, downloadDrawing };

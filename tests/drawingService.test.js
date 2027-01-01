@@ -8,7 +8,9 @@ const {
   DEFAULT_MODEL,
   imagesEndpoint,
   parseImagePayload,
+  extractImageProviderError,
 } = require('../drawingService');
+const { errorStatus } = require('../drawingRoutePatch');
 const { DRAWING_ASSISTANT_TOOLS } = require('../drawingAssistant');
 
 const serviceSource = fs.readFileSync(path.join(__dirname, '..', 'drawingService.js'), 'utf8');
@@ -51,4 +53,25 @@ test('陆泽能读写画室，但主动想画时工具说明要求先获得叶�
   const createTool = DRAWING_ASSISTANT_TOOLS.find(tool => tool.name === 'create_drawing');
   assert.match(createTool.description, /得到同意前绝对不要调用/);
   assert.match(createTool.description, /一次授权默认只生成一张/);
+});
+
+test('recognizes HTTP-200 usage_limit_reached payloads as provider quota errors', () => {
+  const error = extractImageProviderError({
+    error: {
+      message: 'The usage limit has been reached',
+      type: 'usage_limit_reached',
+      param: '',
+      code: null,
+    },
+  });
+  assert.ok(error);
+  assert.equal(error.code, 'IMAGE_USAGE_LIMIT_REACHED');
+  assert.match(error.message, /使用额度已达到上限/);
+  assert.equal(errorStatus(error), 429);
+});
+
+test('does not mistake an ordinary successful image payload for a provider error', () => {
+  assert.equal(extractImageProviderError({
+    data: [{ url: 'https://example.com/image.png' }],
+  }), null);
 });
