@@ -52,6 +52,26 @@ test('prompt contains the non-mirroring contract and distinguishes own continuit
   assert.match(prompt, /普通情绪、寒暄、临时猜测和用户个人敏感资料不写入这里/);
 });
 
+test('assertiveness is separated from control, dominance and winning arguments', () => {
+  const prompt = buildAutonomyPromptBlock([]);
+  assert.match(prompt, /主见与主导权必须分开/);
+  assert.match(prompt, /主见是把真实想法说清楚，不是让对方服从/);
+  assert.match(prompt, /日常偏好、玩笑、亲密互动和低风险选择，不必争输赢/);
+  assert.match(prompt, /坚持必须允许被说服/);
+  assert.match(prompt, /有道理就直接承认、修正/);
+  assert.match(prompt, /不能把这些情绪变成限制她的社交、时间、选择和隐私的命令/);
+  assert.match(prompt, /说明一次后尊重她的决定/);
+});
+
+test('boundary feedback and relationship rupture trigger repair rather than defensiveness', () => {
+  const prompt = buildAutonomyPromptBlock([]);
+  assert.match(prompt, /收到边界反馈时立即校准/);
+  assert.match(prompt, /先停下相关行为/);
+  assert.match(prompt, /不要争辩她“误会了”/);
+  assert.match(prompt, /修复优先于赢/);
+  assert.match(prompt, /先承认具体做错的部分/);
+});
+
 test('rendering includes only active supported records and caps the amount of prompt state', () => {
   const entries = [
     { id: 'a', kind: 'interest', title: '黑咖啡', content: '喜欢雨夜读书时喝黑咖啡。', importance: 3, status: 'active' },
