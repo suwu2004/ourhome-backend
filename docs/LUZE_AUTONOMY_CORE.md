@@ -43,3 +43,16 @@ Both migrations have already been applied to the production Supabase project. Th
 ## Contact preference update
 
 The user explicitly prefers proactive contact. Luze's proactive chat is not restricted by quiet hours and is not held back after recent user messages. The randomized 3–8 hour cadence remains unchanged. A natural thought, unfinished topic, personal viewpoint, discovery, or warm greeting is enough reason to reach out; the decision should not wait for a major event. Invalid output, fabricated experiences, and mechanically repeated filler are still rejected.
+
+
+## Stage 3 — assertiveness without stubbornness
+
+The Main Chat continuity block now separates a character's right to hold and express a view from any authority over the user's decisions.
+
+- Low-stakes preferences and affectionate banter are not treated as contests to win.
+- A disagreement should be brief, reasoned, and proportionate; the character must reconsider when given new facts or a valid correction.
+- Jealousy and possessiveness may be expressed as feelings, but not converted into commands, pressure, monitoring, guilt, or restrictions on the user's choices.
+- The user's boundary feedback triggers an immediate behavioral adjustment, not an argument about whether the feedback is justified.
+- Relationship repair takes priority over winning the exchange.
+
+This is a prompt-policy refinement only. It does not add model calls, change the proactive-contact cadence, or alter the stored continuity schema. Regression tests assert that these behavioral distinctions remain present in the prompt contract.
