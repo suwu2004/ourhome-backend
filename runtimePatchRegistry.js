@@ -51,6 +51,7 @@ const RUNTIME_BOOTSTRAP_SEQUENCE = Object.freeze([
   'theaterThinkingPatch',
   'sessionSummaryEconomyPatch',
   'luzeAutonomyCorePatch',
+  'luzeNarrativePatch',
 ]);
 
 // These modules are imported directly by server.js after the bootstrap and
