@@ -25,7 +25,7 @@ test('main Chat receives style, character-thinking and continuity guidance witho
   assert.match(patched.system, new RegExp(CHAT_MARKER));
   assert.match(patched.system, /先辨认叶檀此刻真正想表达/);
   assert.match(patched.system, /句子长短、停顿和段落密度/);
-  assert.match(patched.system, /不要把推测写成事实/);
+  assert.match(patched.system, /不把推测写成事实/);
   assert.match(patched.system, /不要向叶檀展示规划过程/);
   assert.match(patched.system, /不替叶檀决定感受或行动/);
 });
