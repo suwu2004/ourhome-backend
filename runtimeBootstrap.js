@@ -67,6 +67,8 @@ require('./theaterThinkingPatch');
 require('./sessionSummaryEconomyPatch');
 // Inject Luze's compact, server-only continuity state after the other prompt layers.
 require('./luzeAutonomyCorePatch');
+// Give everyday Chat and Theater a shared narrative craft layer after continuity/persona assembly.
+require('./luzeNarrativePatch');
 // Main Chat has one final payload-budget owner. It runs after historical ledger
 // injection and current-turn prioritization, so there is no earlier competing trim.
 
