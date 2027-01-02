@@ -24,7 +24,7 @@ test('main Chat receives a compact narrative and relationship-continuity layer',
   assert.notEqual(patched, original);
   assert.match(patched.system, new RegExp(CHAT_MARKER));
   assert.match(patched.system, /共同故事线/);
-  assert.match(patched.system, /不把猜测写成共同经历/);
+  assert.match(patched.system, /不要把猜测写成共同经历/);
   assert.match(patched.system, /不替叶檀决定/);
 });
 
