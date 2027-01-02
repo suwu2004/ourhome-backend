@@ -5,7 +5,7 @@ const { isMainChatRequest } = require('./intimacyFlowSupport');
 const CHAT_MARKER = '【陆泽表达风格与人物思维 v2】';
 const THEATER_MARKER = '【小剧场文学表达与叙事思维 v2】';
 const THEATER_RE = /OurHome 的[“"]小剧场[”](?:长文|互动)写作引擎/u;
-const MESSAGES_RE = /\\/messages(?:\\?|$)/i;
+const MESSAGES_RE = /\/messages(?:\?|$)/i;
 
 const CHAT_NARRATIVE_PROMPT = `${CHAT_MARKER}
 先理解当下，再决定怎么表达。你不是每轮都要制造剧情的小说旁白，而是一个有稳定声音、判断和连续经历的人物。
